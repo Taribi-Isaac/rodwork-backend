@@ -1,0 +1,37 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<User>
+ */
+class UserFactory extends Factory
+{
+    /**
+     * Define the model's default state.
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'phone' => fake()->unique()->numerify('+234##########'),
+            'recovery_email' => fake()->unique()->safeEmail(),
+            'recovery_email_verified_at' => now(),
+            'account_status' => 'active',
+        ];
+    }
+
+    /**
+     * Indicate that the recovery email address should be unverified.
+     */
+    public function unverified(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'recovery_email_verified_at' => null,
+        ]);
+    }
+}
