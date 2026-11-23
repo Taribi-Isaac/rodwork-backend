@@ -8,11 +8,10 @@ use App\Models\ProviderProfile;
 use App\Models\ServiceCategory;
 use App\Models\ServiceSynonym;
 use App\Models\User;
-use App\Support\GeoMath;
 use Illuminate\Database\Seeder;
 
 /**
- * Local/dev sample taxonomy + Lagos-area providers.
+ * Local/dev sample taxonomy + Lagos-area providers (spread across the city).
  * Gate with SEED_TEST_DATA=true — never run unconditionally in production.
  */
 class RodworkTestSeeder extends Seeder
@@ -55,58 +54,53 @@ class RodworkTestSeeder extends Seeder
             }
         }
 
-        // Lagos approximate centre.
-        $lagosLat = 6.524;
-        $lagosLng = 3.379;
-
+        // Lagos Island — PO radius 5km; use 12km so Lagos-centre UAT probe
+        // (6.5244, 3.3792 ≈ 8km away) remains inside declared coverage.
         $this->seedProvider(
             phone: '+2348011111001',
             name: 'Lagos Sparks Electric',
             categoryId: $categoryIds['electrician'],
             coverage: [
                 'area_type' => 'radius',
-                'centroid_lat' => $lagosLat,
-                'centroid_lng' => $lagosLng,
-                'radius_meters' => 25000,
+                'centroid_lat' => 6.4541,
+                'centroid_lng' => 3.3947,
+                'radius_meters' => 12000,
             ],
             isMobile: true,
         );
 
-        $polygon = [
-            ['lat' => 6.50, 'lng' => 3.35],
-            ['lat' => 6.50, 'lng' => 3.42],
-            ['lat' => 6.55, 'lng' => 3.42],
-            ['lat' => 6.55, 'lng' => 3.35],
-        ];
-        $centroid = GeoMath::polygonCentroid($polygon);
+        // Ikeja — PO radius 8km; use 15km so centre probe (~9km) is inside coverage.
         $this->seedProvider(
             phone: '+2348011111002',
-            name: 'Island Pipes Plumbing',
+            name: 'Ikeja Pipes Plumbing',
             categoryId: $categoryIds['plumber'],
             coverage: [
-                'area_type' => 'polygon',
-                'polygon_json' => $polygon,
-                'centroid_lat' => $centroid['lat'] ?? $lagosLat,
-                'centroid_lng' => $centroid['lng'] ?? $lagosLng,
+                'area_type' => 'radius',
+                'centroid_lat' => 6.6018,
+                'centroid_lng' => 3.3515,
+                'radius_meters' => 15000,
             ],
             isMobile: false,
         );
 
+        // Yaba fixed workshop — named_area label + radius so lat/lng discovery works
+        // without a named_area query param (ARCH-D07 named-area matching deferred).
         $this->seedProvider(
             phone: '+2348011111003',
             name: 'Yaba Auto Workshop',
             categoryId: $categoryIds['mechanic'],
             coverage: [
                 'area_type' => 'radius',
-                'centroid_lat' => 6.515,
-                'centroid_lng' => 3.386,
-                'radius_meters' => 8000,
+                'centroid_lat' => 6.5095,
+                'centroid_lng' => 3.3711,
+                'radius_meters' => 5000,
+                'named_area' => 'Yaba',
             ],
             isMobile: false,
             profileType: 'business',
         );
 
-        $this->command?->info('RodworkTestSeeder: 5 categories + 3 Lagos providers ready.');
+        $this->command?->info('RodworkTestSeeder: 5 categories + 3 Lagos providers ready (Island / Ikeja / Yaba).');
     }
 
     /**
@@ -145,20 +139,17 @@ class RodworkTestSeeder extends Seeder
             ],
         );
 
-        ProviderCoverageArea::query()->updateOrCreate(
-            [
-                'provider_id' => $provider->id,
-                'service_category_id' => $categoryId,
-                'area_type' => $coverage['area_type'],
-            ],
-            array_merge([
-                'is_active' => true,
-                'centroid_lat' => null,
-                'centroid_lng' => null,
-                'radius_meters' => null,
-                'polygon_json' => null,
-                'named_area' => null,
-            ], $coverage),
-        );
+        // Replace coverage so area_type / centroid changes from prior seeds apply.
+        ProviderCoverageArea::query()->where('provider_id', $provider->id)->delete();
+        ProviderCoverageArea::query()->create(array_merge([
+            'provider_id' => $provider->id,
+            'service_category_id' => $categoryId,
+            'is_active' => true,
+            'centroid_lat' => null,
+            'centroid_lng' => null,
+            'radius_meters' => null,
+            'polygon_json' => null,
+            'named_area' => null,
+        ], $coverage));
     }
 }
