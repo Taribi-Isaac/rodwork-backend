@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -23,6 +24,10 @@ class ApiExceptionRenderer
             return null;
         }
 
+        if ($e instanceof ApiException) {
+            return $e->render();
+        }
+
         if ($e instanceof AuthenticationException) {
             return self::envelope(
                 status: 'error',
@@ -32,7 +37,7 @@ class ApiExceptionRenderer
             );
         }
 
-        if ($e instanceof AuthorizationException) {
+        if ($e instanceof AuthorizationException || $e instanceof AccessDeniedHttpException) {
             return self::envelope(
                 status: 'error',
                 code: 'forbidden',

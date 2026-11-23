@@ -30,8 +30,8 @@ return new class extends Migration
             $table->string('reason_code', 64)->nullable();
             $table->string('policy_version', 32);
             $table->string('client_idempotency_key', 128)->nullable()->unique();
-            $table->enum('dialler_handoff_state', ['not_attempted', 'attempted', 'unknown'])
-                ->default('not_attempted');
+            // String (not enum): EO-05 outcomes expand beyond not_attempted/attempted/unknown.
+            $table->string('dialler_handoff_state', 32)->default('not_attempted');
             $table->timestamp('created_at')->useCurrent();
 
             $table->index(['provider_id', 'requested_at']);

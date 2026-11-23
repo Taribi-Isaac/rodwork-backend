@@ -8,11 +8,18 @@ class DatabaseSeeder extends Seeder
 {
     /**
      * Seed the application's database.
-     *
-     * No production-like fake data at foundation stage.
      */
     public function run(): void
     {
-        //
+        $this->call([
+            PermissionSeeder::class,
+        ]);
+
+        // Test taxonomy/providers only when explicitly enabled.
+        if (filter_var(env('SEED_TEST_DATA', false), FILTER_VALIDATE_BOOLEAN)) {
+            $this->call([
+                RodworkTestSeeder::class,
+            ]);
+        }
     }
 }

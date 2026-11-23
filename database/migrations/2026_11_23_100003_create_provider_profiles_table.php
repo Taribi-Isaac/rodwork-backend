@@ -14,8 +14,9 @@ return new class extends Migration
         Schema::create('provider_profiles', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->enum('profile_type', ['individual', 'business']);
-            $table->string('display_name');
+            // Nullable until details_submitted (onboarding state machine).
+            $table->enum('profile_type', ['individual', 'business'])->nullable();
+            $table->string('display_name')->nullable();
             $table->boolean('is_discoverable')->default(false);
             $table->timestamps();
         });

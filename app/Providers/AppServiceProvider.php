@@ -2,8 +2,21 @@
 
 namespace App\Providers;
 
+use App\Contracts\RecoveryEmailSender;
+use App\Contracts\SmsSender;
+use App\Models\ProviderCoverageArea;
+use App\Models\ProviderProfile;
+use App\Models\ServiceCategory;
+use App\Policies\ProviderCoverageAreaPolicy;
+use App\Policies\ProviderProfilePolicy;
+use App\Policies\ServiceCategoryPolicy;
+use App\Services\LoggingRecoveryEmailSender;
+use App\Services\LoggingSmsSender;
+use App\Services\RecordingRecoveryEmailSender;
+use App\Services\RecordingSmsSender;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -14,7 +27,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(SmsSender::class, function () {
+            if ($this->app->environment('testing')) {
+                return new RecordingSmsSender;
+            }
+
+            return new LoggingSmsSender;
+        });
+
+        $this->app->singleton(RecoveryEmailSender::class, function () {
+            if ($this->app->environment('testing')) {
+                return new RecordingRecoveryEmailSender;
+            }
+
+            return new LoggingRecoveryEmailSender;
+        });
     }
 
     /**
@@ -22,8 +49,54 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Gate::policy(ProviderProfile::class, ProviderProfilePolicy::class);
+        Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
+        Gate::policy(ProviderCoverageArea::class, ProviderCoverageAreaPolicy::class);
+
         RateLimiter::for('health', function (Request $request) {
             return Limit::perMinute(30)->by($request->ip());
+        });
+
+        RateLimiter::for('otp-request', function (Request $request) {
+            $phone = (string) $request->input('phone', 'unknown');
+
+            return [
+                Limit::perMinute(5)->by('otp-phone:'.$phone),
+                Limit::perMinute(20)->by('otp-ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('otp-verify', function (Request $request) {
+            $phone = (string) $request->input('phone', 'unknown');
+
+            return [
+                Limit::perMinute(10)->by('otp-verify-phone:'.$phone),
+                Limit::perMinute(30)->by('otp-verify-ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('recovery-email', function (Request $request) {
+            return Limit::perMinute(5)->by('recovery:'.($request->user()?->id ?? $request->ip()));
+        });
+
+        RateLimiter::for('taxonomy-public', function (Request $request) {
+            return Limit::perMinute(60)->by('taxonomy-ip:'.$request->ip());
+        });
+
+        RateLimiter::for('discovery', function (Request $request) {
+            return Limit::perMinute(60)->by('discovery-ip:'.$request->ip());
+        });
+
+        RateLimiter::for('provider-location', function (Request $request) {
+            return Limit::perMinute(30)->by('loc:'.($request->user()?->id ?? $request->ip()));
+        });
+
+        RateLimiter::for('call-authorize', function (Request $request) {
+            return Limit::perMinute(5)->by('call-auth:'.($request->user()?->id ?? $request->ip()));
+        });
+
+        RateLimiter::for('call-handoff', function (Request $request) {
+            return Limit::perMinute(10)->by('call-handoff:'.($request->user()?->id ?? $request->ip()));
         });
     }
 }

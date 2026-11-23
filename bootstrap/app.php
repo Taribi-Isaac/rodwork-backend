@@ -13,7 +13,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->statefulApi();
+        // Token-only API for mobile/admin clients — do not enable stateful
+        // (cookie/session) Sanctum SPA middleware; it can pin the wrong user
+        // across bearer-token requests in tests and multi-client use.
+        // Keep raw `q` so whitespace-only searches can return 422 query_empty
+        // instead of being TrimStrings'd to "" then ConvertEmptyStringsToNull'd.
+        $middleware->trimStrings(except: ['q']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

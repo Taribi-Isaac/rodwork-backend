@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class ProviderProfile extends Model
+{
+    use HasFactory;
+
+    public const STATE_REGISTERED = 'registered';
+
+    public const STATE_PHONE_VERIFIED = 'phone_verified';
+
+    public const STATE_DETAILS_SUBMITTED = 'details_submitted';
+
+    public const STATE_RECOVERY_EMAIL_VERIFIED = 'recovery_email_verified';
+
+    public const STATE_DISCOVERABLE = 'discoverable';
+
+    public const STATE_SUSPENDED = 'suspended';
+
+    public const STATE_CLOSED = 'closed';
+
+    protected $fillable = [
+        'user_id',
+        'profile_type',
+        'is_mobile',
+        'display_name',
+        'is_discoverable',
+        'onboarding_state',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_discoverable' => 'boolean',
+            'is_mobile' => 'boolean',
+        ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function eligibilityStates(): HasMany
+    {
+        return $this->hasMany(EligibilityState::class, 'provider_id');
+    }
+}

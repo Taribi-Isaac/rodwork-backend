@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Services;
+
+use App\Contracts\SmsSender;
+use App\Exceptions\ApiException;
+use App\Models\OtpChallenge;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+
+class OtpService
+{
+    public const EXPIRES_MINUTES = 10;
+
+    public const MAX_ATTEMPTS = 5;
+
+    public const TOKEN_NAME = 'mobile';
+
+    public function __construct(
+        private readonly SmsSender $smsSender,
+        private readonly AuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * @return array{status: string, expires_in_seconds: int}
+     */
+    public function request(string $phone): array
+    {
+        return DB::transaction(function () use ($phone) {
+            $prior = OtpChallenge::query()
+                ->where('phone', $phone)
+                ->where('purpose', OtpChallenge::PURPOSE_PHONE_AUTH)
+                ->whereNull('consumed_at')
+                ->where('expires_at', '>', now())
+                ->get();
+
+            foreach ($prior as $challenge) {
+                $challenge->forceFill(['consumed_at' => now()])->save();
+                $this->auditLogger->write(
+                    actorUserId: $challenge->user_id,
+                    action: 'otp.challenge_invalidated',
+                    targetType: OtpChallenge::class,
+                    targetId: $challenge->id,
+                    reason: 'superseded_by_new_request',
+                    metadata: ['phone' => $phone, 'purpose' => OtpChallenge::PURPOSE_PHONE_AUTH],
+                );
+            }
+
+            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+
+            $challenge = OtpChallenge::query()->create([
+                'user_id' => User::query()->where('phone', $phone)->value('id'),
+                'phone' => $phone,
+                'code_hash' => Hash::make($code),
+                'purpose' => OtpChallenge::PURPOSE_PHONE_AUTH,
+                'expires_at' => now()->addMinutes(self::EXPIRES_MINUTES),
+                'consumed_at' => null,
+                'attempts' => 0,
+                'created_at' => now(),
+            ]);
+
+            $this->smsSender->send($phone, $code);
+
+            $this->auditLogger->write(
+                actorUserId: $challenge->user_id,
+                action: 'otp.challenge_created',
+                targetType: OtpChallenge::class,
+                targetId: $challenge->id,
+                reason: 'phone_auth_request',
+                metadata: ['phone' => $phone],
+            );
+
+            return [
+                'status' => 'sent',
+                'expires_in_seconds' => self::EXPIRES_MINUTES * 60,
+            ];
+        });
+    }
+
+    /**
+     * Idempotent verify: if the same still-valid code was already consumed,
+     * do not consume again. Sanctum cannot return the original plaintext
+     * token, so we revoke existing "mobile" tokens and issue a fresh one.
+     *
+     * @return array{token: string, user: array{id: int, phone: ?string, account_status: string}}
+     */
+    public function verify(string $phone, string $code): array
+    {
+        // Attempt counters must persist even when verification fails — do not
+        // wrap failures in a transaction that would roll back increments.
+        $challenge = OtpChallenge::query()
+            ->where('phone', $phone)
+            ->where('purpose', OtpChallenge::PURPOSE_PHONE_AUTH)
+            ->where('expires_at', '>', now())
+            ->orderByDesc('id')
+            ->first();
+
+        if ($challenge === null) {
+            throw new ApiException('otp_invalid', 'Invalid or expired code.', 422);
+        }
+
+        if ($challenge->hasExhaustedAttempts(self::MAX_ATTEMPTS) && ! $challenge->isConsumed()) {
+            throw new ApiException('otp_attempts_exhausted', 'Too many invalid attempts for this code.', 422);
+        }
+
+        if (! Hash::check($code, $challenge->code_hash)) {
+            if (! $challenge->isConsumed()) {
+                $challenge->increment('attempts');
+                $challenge->refresh();
+
+                if ($challenge->hasExhaustedAttempts(self::MAX_ATTEMPTS)) {
+                    throw new ApiException('otp_attempts_exhausted', 'Too many invalid attempts for this code.', 422);
+                }
+            }
+
+            throw new ApiException('otp_invalid', 'Invalid or expired code.', 422);
+        }
+
+        if ($challenge->isExpired()) {
+            throw new ApiException('otp_expired', 'This code has expired.', 422);
+        }
+
+        return DB::transaction(function () use ($phone, $challenge) {
+            $challenge = OtpChallenge::query()->whereKey($challenge->id)->lockForUpdate()->firstOrFail();
+
+            $alreadyConsumed = $challenge->isConsumed();
+
+            if (! $alreadyConsumed) {
+                $challenge->forceFill(['consumed_at' => now()])->save();
+            }
+
+            $user = User::query()->where('phone', $phone)->lockForUpdate()->first();
+
+            if ($user === null) {
+                if ($alreadyConsumed) {
+                    throw new ApiException('otp_invalid', 'Invalid or expired code.', 422);
+                }
+
+                $user = User::query()->create([
+                    'phone' => $phone,
+                    'account_status' => 'active',
+                ]);
+            }
+
+            if (in_array($user->account_status, ['suspended', 'closed'], true)) {
+                throw new ApiException(
+                    'account_'.$user->account_status,
+                    'This account cannot sign in.',
+                    403,
+                );
+            }
+
+            $challenge->forceFill(['user_id' => $user->id])->save();
+
+            // Idempotent retry: revoke prior "mobile" tokens, issue one fresh token.
+            $user->tokens()->where('name', self::TOKEN_NAME)->delete();
+
+            $newToken = $user->createToken(self::TOKEN_NAME)->plainTextToken;
+
+            $this->auditLogger->write(
+                actorUserId: $user->id,
+                action: $alreadyConsumed ? 'otp.verify_idempotent' : 'otp.verify_success',
+                targetType: User::class,
+                targetId: $user->id,
+                reason: 'phone_auth',
+                metadata: [
+                    'challenge_id' => $challenge->id,
+                    'idempotent' => $alreadyConsumed,
+                ],
+            );
+
+            return [
+                'token' => $newToken,
+                'user' => [
+                    'id' => $user->id,
+                    'phone' => $user->phone,
+                    'account_status' => $user->account_status,
+                ],
+            ];
+        });
+    }
+}

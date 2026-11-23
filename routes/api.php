@@ -1,7 +1,73 @@
 <?php
 
+use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
+use App\Http\Controllers\Auth\OtpController;
+use App\Http\Controllers\CallController;
+use App\Http\Controllers\ContactController;
+use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\Provider\AvailabilityController;
+use App\Http\Controllers\Provider\CoverageController;
+use App\Http\Controllers\Provider\LocationController;
+use App\Http\Controllers\Provider\OnboardingController;
+use App\Http\Controllers\TaxonomyController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)
     ->middleware('throttle:health');
+
+Route::prefix('auth/otp')->group(function () {
+    Route::post('/request', [OtpController::class, 'request'])
+        ->middleware('throttle:otp-request');
+    Route::post('/verify', [OtpController::class, 'verify'])
+        ->middleware('throttle:otp-verify');
+});
+
+Route::get('/taxonomy/categories', [TaxonomyController::class, 'index'])
+    ->middleware('throttle:taxonomy-public');
+
+Route::get('/discovery/providers', [DiscoveryController::class, 'providers'])
+    ->middleware('throttle:discovery');
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::prefix('provider/onboarding')->group(function () {
+        Route::post('/start', [OnboardingController::class, 'start']);
+        Route::get('/state', [OnboardingController::class, 'state']);
+        Route::post('/step', [OnboardingController::class, 'step']);
+        Route::post('/recovery-email/request', [OnboardingController::class, 'requestRecoveryEmail'])
+            ->middleware('throttle:recovery-email');
+        Route::post('/recovery-email/verify', [OnboardingController::class, 'verifyRecoveryEmail'])
+            ->middleware('throttle:recovery-email');
+    });
+
+    Route::prefix('provider/coverage')->group(function () {
+        Route::get('/', [CoverageController::class, 'index']);
+        Route::post('/', [CoverageController::class, 'store']);
+        Route::patch('/{coverage}', [CoverageController::class, 'update']);
+        Route::delete('/{coverage}', [CoverageController::class, 'destroy']);
+    });
+
+    Route::get('/provider/availability', [AvailabilityController::class, 'show']);
+    Route::put('/provider/availability', [AvailabilityController::class, 'update']);
+
+    Route::post('/provider/location', [LocationController::class, 'store'])
+        ->middleware('throttle:provider-location');
+
+    Route::post('/contacts/initiate', [ContactController::class, 'initiate']);
+
+    Route::post('/calls/authorize', [CallController::class, 'authorizeCall'])
+        ->middleware('throttle:call-authorize');
+
+    Route::post('/calls/{authToken}/handoff', [CallController::class, 'handoff'])
+        ->middleware('throttle:call-handoff');
+
+    Route::post('/calls/handoff-outcome', [CallController::class, 'handoffOutcome'])
+        ->middleware('throttle:call-handoff');
+
+    Route::prefix('admin/taxonomy')->group(function () {
+        Route::post('/categories', [AdminTaxonomyController::class, 'store']);
+        Route::patch('/categories/{category}', [AdminTaxonomyController::class, 'update']);
+        Route::post('/categories/{category}/synonyms', [AdminTaxonomyController::class, 'storeSynonym']);
+        Route::delete('/categories/{category}/synonyms/{synonym}', [AdminTaxonomyController::class, 'destroySynonym']);
+    });
+});
