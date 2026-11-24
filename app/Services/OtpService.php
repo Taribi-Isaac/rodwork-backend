@@ -97,11 +97,21 @@ class OtpService
             ->first();
 
         if ($challenge === null) {
-            throw new ApiException('otp_invalid', 'Invalid or expired code.', 422);
+            throw new ApiException('otp_invalid', 'That code is incorrect.', 422);
         }
 
-        if ($challenge->hasExhaustedAttempts(self::MAX_ATTEMPTS) && ! $challenge->isConsumed()) {
-            throw new ApiException('otp_attempts_exhausted', 'Too many invalid attempts for this code.', 422);
+        // Exhausted challenges stay rejected even with the correct code (lockout).
+        if ($challenge->hasExhaustedAttempts(self::MAX_ATTEMPTS)) {
+            if (! $challenge->isConsumed()) {
+                $challenge->forceFill(['consumed_at' => now()])->save();
+            }
+
+            throw new ApiException(
+                'otp_attempts_exceeded',
+                'Too many incorrect attempts. Please request a new code.',
+                422,
+                ['attempts_remaining' => 0],
+            );
         }
 
         if (! Hash::check($code, $challenge->code_hash)) {
@@ -109,12 +119,28 @@ class OtpService
                 $challenge->increment('attempts');
                 $challenge->refresh();
 
+                $remaining = max(0, self::MAX_ATTEMPTS - (int) $challenge->attempts);
+
                 if ($challenge->hasExhaustedAttempts(self::MAX_ATTEMPTS)) {
-                    throw new ApiException('otp_attempts_exhausted', 'Too many invalid attempts for this code.', 422);
+                    $challenge->forceFill(['consumed_at' => now()])->save();
+
+                    throw new ApiException(
+                        'otp_attempts_exceeded',
+                        'Too many incorrect attempts. Please request a new code.',
+                        422,
+                        ['attempts_remaining' => 0],
+                    );
                 }
+
+                throw new ApiException(
+                    'otp_invalid',
+                    'That code is incorrect.',
+                    422,
+                    ['attempts_remaining' => $remaining],
+                );
             }
 
-            throw new ApiException('otp_invalid', 'Invalid or expired code.', 422);
+            throw new ApiException('otp_invalid', 'That code is incorrect.', 422);
         }
 
         if ($challenge->isExpired()) {

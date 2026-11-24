@@ -83,7 +83,10 @@ class OtpAuthTest extends TestCase
         $this->postJson('/api/auth/otp/verify', [
             'phone' => $phone,
             'code' => '000000',
-        ])->assertStatus(422)->assertJsonPath('code', 'otp_invalid');
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'otp_invalid')
+            ->assertJsonPath('message', 'That code is incorrect.')
+            ->assertJsonPath('attempts_remaining', 4);
     }
 
     public function test_otp_verify_with_expired_code_fails(): void
@@ -116,10 +119,37 @@ class OtpAuthTest extends TestCase
             ])->assertStatus(422);
         }
 
+        $challenge = OtpChallenge::query()->where('phone', $phone)->orderByDesc('id')->first();
+        $this->assertNotNull($challenge);
+        $this->assertNotNull($challenge->consumed_at);
+        $this->assertSame(OtpService::MAX_ATTEMPTS, (int) $challenge->attempts);
+
         $this->postJson('/api/auth/otp/verify', [
             'phone' => $phone,
             'code' => $real,
-        ])->assertStatus(422)->assertJsonPath('code', 'otp_attempts_exhausted');
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'otp_attempts_exceeded')
+            ->assertJsonPath('attempts_remaining', 0);
+    }
+
+    public function test_otp_verify_surfaces_attempts_remaining_countdown(): void
+    {
+        $phone = '+2348010000099';
+        $this->postJson('/api/auth/otp/request', ['phone' => $phone])->assertOk();
+
+        $this->postJson('/api/auth/otp/verify', [
+            'phone' => $phone,
+            'code' => '111111',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'otp_invalid')
+            ->assertJsonPath('attempts_remaining', 4);
+
+        $this->postJson('/api/auth/otp/verify', [
+            'phone' => $phone,
+            'code' => '222222',
+        ])->assertStatus(422)
+            ->assertJsonPath('code', 'otp_invalid')
+            ->assertJsonPath('attempts_remaining', 3);
     }
 
     public function test_otp_verify_is_idempotent_for_same_still_valid_code(): void
