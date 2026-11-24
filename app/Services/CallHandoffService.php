@@ -171,14 +171,18 @@ class CallHandoffService
 
     private function toE164(string $phone): string
     {
-        $digits = preg_replace('/\D+/', '', $phone) ?? '';
-        if (str_starts_with($phone, '+')) {
-            return '+'.$digits;
+        // Keep leading + and digits only — strip spaces, dashes, brackets.
+        $cleaned = preg_replace('/[^0-9+]/', '', $phone) ?? '';
+        if ($cleaned === '') {
+            return '';
         }
-        if (str_starts_with($digits, '234')) {
-            return '+'.$digits;
+        if (str_starts_with($cleaned, '+')) {
+            return $cleaned;
+        }
+        if (str_starts_with($cleaned, '234')) {
+            return '+'.$cleaned;
         }
 
-        return '+'.$digits;
+        return '+'.$cleaned;
     }
 }
