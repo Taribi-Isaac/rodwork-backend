@@ -54,17 +54,17 @@ class RodworkTestSeeder extends Seeder
             }
         }
 
-        // Lagos centre + 500km radius. service_category_id NULL = all services so
-        // /calls/authorize (which requests no category) can match coverage.
+        // Realistic Lagos coverage for varied distance UI. service_category_id
+        // NULL = all services so /calls/authorize (no category) can match.
         $this->seedProvider(
             phone: '+2348011111001',
             name: 'Lagos Sparks Electric',
             categoryId: $categoryIds['electrician'],
             coverage: [
                 'area_type' => 'radius',
-                'centroid_lat' => 6.5244,
-                'centroid_lng' => 3.3792,
-                'radius_meters' => 500000,
+                'centroid_lat' => 6.4541,
+                'centroid_lng' => 3.3947,
+                'radius_meters' => 15000,
                 'service_category_id' => null,
             ],
             isMobile: true,
@@ -79,13 +79,13 @@ class RodworkTestSeeder extends Seeder
                 'area_type' => 'radius',
                 'centroid_lat' => 6.6018,
                 'centroid_lng' => 3.3515,
-                'radius_meters' => 15000,
+                'radius_meters' => 10000,
                 'service_category_id' => null,
             ],
             isMobile: false,
         );
 
-        // Yaba fixed workshop.
+        // Yaba fixed workshop (named_area + radius for lat/lng discovery).
         $this->seedProvider(
             phone: '+2348011111003',
             name: 'Yaba Auto Workshop',
