@@ -63,6 +63,7 @@ class VoiceSearchController extends Controller
             'parsed_lng' => $parsed['parsed_lng'],
             'parsed_area_label' => $parsed['parsed_area_label'],
             'service_category_id' => $parsed['service_category_id'],
+            'use_gps' => $parsed['use_gps'],
             'providers' => $result['data'],
         ]);
     }

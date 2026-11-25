@@ -6,16 +6,27 @@ use App\Models\ServiceCategory;
 
 /**
  * Deterministic (rules-based) voice transcript → structured discovery query.
- * No LLM. City coordinates come from the client city_lookup map (ARCH-D07 bridge).
+ * Supports Nigerian Pidgin fillers and relative GPS phrases ("around me").
+ * City coordinates come from the client city_lookup map (ARCH-D07 bridge).
  */
 class IntentParserService
 {
     /** @var list<string> */
     private const FILLER_WORDS = [
-        'i', 'im', "i'm", 'me', 'my', 'a', 'an', 'the', 'to', 'for', 'please',
-        'need', 'want', 'find', 'get', 'looking', 'look', 'help', 'with',
-        'near', 'around', 'at', 'in', 'of', 'and', 'or', 'is', 'are', 'can',
-        'you', 'some', 'any', 'urgently', 'asap', 'now',
+        'abeg', 'please', 'find', 'me', 'a', 'an', 'i', 'need',
+        'want', 'looking', 'for', 'wetin', 'dey', 'na', 'my',
+        'is', 'and', 'the', 'some', 'someone', 'person',
+    ];
+
+    /** @var list<string> Longest-first relative GPS phrases. */
+    private const RELATIVE_LOCATION_TRIGGERS = [
+        'around here',
+        'around me',
+        'near me',
+        'nearby',
+        'closest',
+        'nearest',
+        'here',
     ];
 
     /**
@@ -25,7 +36,8 @@ class IntentParserService
      *   parsed_lat: float,
      *   parsed_lng: float,
      *   parsed_area_label: string,
-     *   service_category_id: int|null
+     *   service_category_id: int|null,
+     *   use_gps: bool
      * }
      */
     public function parse(
@@ -37,15 +49,36 @@ class IntentParserService
     ): array {
         $normalized = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $transcript) ?? $transcript));
 
-        [$remaining, $lat, $lng, $areaLabel] = $this->extractLocation(
-            $normalized,
-            $cityLookup,
-            $fallbackLat,
-            $fallbackLng,
-            $fallbackAreaLabel,
-        );
+        [$text, $useGps] = $this->extractRelativeLocation($normalized);
 
-        [$parsedQuery, $categoryId] = $this->extractService($remaining);
+        if ($useGps) {
+            $lat = $fallbackLat;
+            $lng = $fallbackLng;
+            $areaLabel = $fallbackAreaLabel !== null && $fallbackAreaLabel !== ''
+                ? $fallbackAreaLabel
+                : 'your current location';
+            $remaining = $text;
+        } else {
+            [$remaining, $lat, $lng, $areaLabel] = $this->extractCityLocation(
+                $text,
+                $cityLookup,
+                $fallbackLat,
+                $fallbackLng,
+                $fallbackAreaLabel,
+            );
+        }
+
+        // Match categories/synonyms on text that still includes multi-word phrases
+        // (e.g. "sink is leaking") before filler stripping.
+        $match = $this->matchCategoryOrSynonym($remaining);
+        if ($match !== null) {
+            $parsedQuery = $match['name'];
+            $categoryId = $match['id'];
+        } else {
+            $stripped = $this->stripFillers($remaining);
+            $parsedQuery = $stripped !== '' ? $stripped : $remaining;
+            $categoryId = null;
+        }
 
         return [
             'parsed_query' => $parsedQuery,
@@ -53,14 +86,34 @@ class IntentParserService
             'parsed_lng' => $lng,
             'parsed_area_label' => $areaLabel,
             'service_category_id' => $categoryId,
+            'use_gps' => $useGps,
         ];
+    }
+
+    /**
+     * @return array{0: string, 1: bool} remaining text, use_gps
+     */
+    private function extractRelativeLocation(string $normalized): array
+    {
+        foreach (self::RELATIVE_LOCATION_TRIGGERS as $trigger) {
+            $pattern = '/(?<![\p{L}\p{N}])'.preg_quote($trigger, '/').'(?![\p{L}\p{N}])/u';
+            if (! preg_match($pattern, $normalized)) {
+                continue;
+            }
+            $remaining = trim(preg_replace($pattern, ' ', $normalized) ?? $normalized);
+            $remaining = trim(preg_replace('/\s+/u', ' ', $remaining) ?? $remaining);
+
+            return [$remaining, true];
+        }
+
+        return [$normalized, false];
     }
 
     /**
      * @param  array<string, array{lat?: mixed, lng?: mixed, display_name?: mixed, displayName?: mixed}>  $cityLookup
      * @return array{0: string, 1: float, 2: float, 3: string}
      */
-    private function extractLocation(
+    private function extractCityLocation(
         string $normalized,
         array $cityLookup,
         float $fallbackLat,
@@ -108,21 +161,6 @@ class IntentParserService
                 ? $fallbackAreaLabel
                 : 'your current location',
         ];
-    }
-
-    /**
-     * @return array{0: string, 1: int|null}
-     */
-    private function extractService(string $remaining): array
-    {
-        $match = $this->matchCategoryOrSynonym($remaining);
-        if ($match !== null) {
-            return [$match['name'], $match['id']];
-        }
-
-        $fallback = $this->stripFillers($remaining);
-
-        return [$fallback !== '' ? $fallback : $remaining, null];
     }
 
     /**

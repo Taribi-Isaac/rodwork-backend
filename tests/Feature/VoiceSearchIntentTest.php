@@ -48,6 +48,7 @@ class VoiceSearchIntentTest extends TestCase
         $this->assertEqualsWithDelta(6.6018, (float) $response->json('parsed_lat'), 0.0001);
         $this->assertEqualsWithDelta(3.3515, (float) $response->json('parsed_lng'), 0.0001);
         $this->assertSame('Ikeja', $response->json('parsed_area_label'));
+        $this->assertFalse($response->json('use_gps'));
         $this->assertSame($cat->id, $response->json('service_category_id'));
         $this->assertIsArray($response->json('providers'));
     }
