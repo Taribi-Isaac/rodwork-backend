@@ -46,6 +46,8 @@ class VoiceSearchController extends Controller
             );
         }
 
+        $viewer = $request->user() ?? $request->user('sanctum');
+
         $result = $this->discovery->search(
             serviceCategoryId: $parsed['service_category_id'],
             lat: $parsed['parsed_lat'],
@@ -55,6 +57,7 @@ class VoiceSearchController extends Controller
             namedArea: null,
             cursor: null,
             q: $parsedQuery,
+            viewerUserId: $viewer?->id,
         );
 
         return response()->json([

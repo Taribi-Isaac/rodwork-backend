@@ -20,6 +20,7 @@ class DiscoveryQuery
         private readonly EligibilityEvaluator $evaluator,
         private readonly EligibilityService $availability,
         private readonly GpsFreshnessService $gpsFreshness,
+        private readonly BlockService $blocks,
     ) {}
 
     /**
@@ -45,6 +46,7 @@ class DiscoveryQuery
         ?string $namedArea = null,
         ?int $cursor = null,
         ?string $q = null,
+        ?int $viewerUserId = null,
     ): array {
         $radiusKm = max(0.1, min(50.0, $radiusKm));
         $limit = max(1, min(50, $limit));
@@ -61,6 +63,10 @@ class DiscoveryQuery
             ];
         }
 
+        $blockedProviderIds = $viewerUserId !== null
+            ? $this->blocks->blockedProviderIdsForCustomer($viewerUserId)
+            : [];
+
         return DB::transaction(function () use (
             $serviceCategoryId,
             $lat,
@@ -71,6 +77,7 @@ class DiscoveryQuery
             $cursor,
             $box,
             $categoryFilterIds,
+            $blockedProviderIds,
         ) {
             $query = ProviderCoverageArea::query()
                 ->select('provider_coverage_areas.*')
@@ -91,6 +98,10 @@ class DiscoveryQuery
                         });
                     }
                 });
+
+            if ($blockedProviderIds !== []) {
+                $query->whereNotIn('provider_coverage_areas.provider_id', $blockedProviderIds);
+            }
 
             if ($categoryFilterIds !== null) {
                 $query->where(function ($q) use ($categoryFilterIds) {

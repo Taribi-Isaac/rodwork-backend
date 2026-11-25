@@ -28,6 +28,9 @@ class DiscoveryController extends Controller
             }
         }
 
+        // Optional Sanctum bearer: blocked providers stay hidden for that customer.
+        $viewer = $request->user() ?? $request->user('sanctum');
+
         $result = $this->discovery->search(
             serviceCategoryId: $request->validated('service_category_id'),
             lat: (float) $request->validated('lat'),
@@ -37,6 +40,7 @@ class DiscoveryController extends Controller
             namedArea: $request->validated('named_area'),
             cursor: $request->validated('cursor'),
             q: $normalizedQ,
+            viewerUserId: $viewer?->id,
         );
 
         // Never expose raw SQL or coordinates in the public response.

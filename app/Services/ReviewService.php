@@ -113,7 +113,7 @@ class ReviewService
     /**
      * @return array{data: list<array<string, mixed>>, average_rating: float|null, total: int, current_page: int, last_page: int, per_page: int}
      */
-    public function listForProvider(int $providerId, int $perPage = 20): array
+    public function listForProvider(int $providerId, int $perPage = 20, bool $includeCustomerUserId = false): array
     {
         $provider = ProviderProfile::query()->whereKey($providerId)->first();
         if ($provider === null) {
@@ -130,7 +130,17 @@ class ReviewService
             ->orderByDesc('id')
             ->paginate(min(50, max(1, $perPage)));
 
-        $data = collect($paginator->items())->map(fn (Review $review) => $this->publicPayload($review))->values()->all();
+        $data = collect($paginator->items())
+            ->map(function (Review $review) use ($includeCustomerUserId) {
+                $payload = $this->publicPayload($review);
+                if ($includeCustomerUserId) {
+                    $payload['customer_user_id'] = (int) $review->customer_user_id;
+                }
+
+                return $payload;
+            })
+            ->values()
+            ->all();
 
         return [
             'data' => $data,
@@ -140,6 +150,25 @@ class ReviewService
             'last_page' => $paginator->lastPage(),
             'per_page' => $paginator->perPage(),
         ];
+    }
+
+    /**
+     * Reviews for the authenticated provider's own profile (includes customer_user_id for blocking).
+     *
+     * @return array{data: list<array<string, mixed>>, average_rating: float|null, total: int, current_page: int, last_page: int, per_page: int}
+     */
+    public function listForOwner(User $actor, int $perPage = 20): array
+    {
+        $provider = ProviderProfile::query()->where('user_id', $actor->id)->first();
+        if ($provider === null) {
+            throw new ApiException(
+                'provider_required',
+                'Start provider onboarding before viewing reviews.',
+                422,
+            );
+        }
+
+        return $this->listForProvider($provider->id, $perPage, includeCustomerUserId: true);
     }
 
     public function respondAsProvider(User $actor, Review $review, string $responseText): Review

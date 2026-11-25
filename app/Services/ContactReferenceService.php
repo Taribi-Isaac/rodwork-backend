@@ -15,6 +15,7 @@ class ContactReferenceService
         private readonly EligibilityEvaluator $evaluator,
         private readonly EligibilityService $availability,
         private readonly AuditLogger $auditLogger,
+        private readonly BlockService $blocks,
     ) {}
 
     /**
@@ -28,6 +29,15 @@ class ContactReferenceService
                 ->whereKey($providerId)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // Blocked customers must not learn they were blocked (same copy as undiscoverable).
+            if ($this->blocks->isBlocked($provider->id, $customer->id)) {
+                throw new ApiException(
+                    'provider_not_discoverable',
+                    'This provider is not currently discoverable.',
+                    422,
+                );
+            }
 
             // PO M5-2: contact_initiate checks discoverable only — no geo/coverage
             // match. Geo is deferred to /api/calls/authorize.

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminProviderController;
+use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\Auth\OtpController;
 use App\Http\Controllers\CallController;
@@ -9,10 +10,12 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Provider\AvailabilityController;
+use App\Http\Controllers\Provider\BlockCustomerController;
 use App\Http\Controllers\Provider\CoverageController;
 use App\Http\Controllers\Provider\LocationController;
 use App\Http\Controllers\Provider\OnboardingController;
 use App\Http\Controllers\Provider\ProviderReviewController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\TaxonomyController;
 use App\Http\Controllers\VoiceSearchController;
@@ -71,6 +74,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/reviews', [ReviewController::class, 'store']);
 
+    Route::post('/reports', [ReportController::class, 'store']);
+
+    Route::post('/provider/block-customer', [BlockCustomerController::class, 'store']);
+
+    Route::get('/provider/reviews', [ProviderReviewController::class, 'index']);
     Route::post('/provider/reviews/{review}/response', [ProviderReviewController::class, 'respond']);
 
     Route::post('/calls/authorize', [CallController::class, 'authorizeCall'])
@@ -94,6 +102,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/{provider}', [AdminProviderController::class, 'show']);
         Route::post('/{provider}/suspend', [AdminProviderController::class, 'suspend']);
         Route::post('/{provider}/reinstate', [AdminProviderController::class, 'reinstate']);
+    });
+
+    Route::prefix('admin/reports')->group(function () {
+        Route::get('/', [AdminReportController::class, 'index']);
+        Route::post('/{report}/resolve', [AdminReportController::class, 'resolve']);
     });
 });
 

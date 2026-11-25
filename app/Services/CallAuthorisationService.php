@@ -27,6 +27,7 @@ class CallAuthorisationService
         private readonly EligibilityService $availability,
         private readonly GpsFreshnessService $gpsFreshness,
         private readonly AuditLogger $auditLogger,
+        private readonly BlockService $blocks,
     ) {}
 
     /**
@@ -93,6 +94,18 @@ class CallAuthorisationService
                 ->whereKey($providerId)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // Block denials must not leak "blocked" — reuse generic unavailable path.
+            if ($this->blocks->isBlocked($provider->id, $customer->id)) {
+                return $this->deny(
+                    $customer,
+                    $provider->id,
+                    $contact->id,
+                    $clientIdempotencyKey,
+                    'customer_blocked',
+                    'Provider unavailable',
+                );
+            }
 
             // Fresh availability read inside call-auth transaction (do not reuse discovery cache).
             $availability = $this->availability->evaluateAvailability($provider, lockForUpdate: true);
@@ -231,7 +244,7 @@ class CallAuthorisationService
         // which map to provider_unavailable (no account-status leak).
         // outside_declared_coverage is returned as-is (Task 0a).
         $safeReason = match ($reasonCode) {
-            'account_suspended', 'account_closed', 'account_inactive' => 'provider_unavailable',
+            'account_suspended', 'account_closed', 'account_inactive', 'customer_blocked' => 'provider_unavailable',
             default => $reasonCode,
         };
 

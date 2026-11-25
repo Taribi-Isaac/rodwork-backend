@@ -18,6 +18,7 @@ class PermissionSeeder extends Seeder
             'provider.close',
             'provider.reinstate',
             'taxonomy.manage',
+            'moderation.review',
         ];
 
         foreach ($names as $name) {
