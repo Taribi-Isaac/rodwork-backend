@@ -64,13 +64,30 @@ class ProviderOnboardingStateMachine
     }
 
     /**
-     * @return array{state: string, next: list<array{step: string, label: string}>}
+     * @return array{
+     *   state: string,
+     *   next: list<array{step: string, label: string}>,
+     *   profile: array{
+     *     id: int,
+     *     display_name: ?string,
+     *     profile_type: ?string,
+     *     is_mobile: bool,
+     *     is_discoverable: bool
+     *   }
+     * }
      */
     public function snapshot(ProviderProfile $profile): array
     {
         return [
             'state' => $profile->onboarding_state,
             'next' => $this->nextTransitions($profile),
+            'profile' => [
+                'id' => $profile->id,
+                'display_name' => $profile->display_name,
+                'profile_type' => $profile->profile_type,
+                'is_mobile' => (bool) $profile->is_mobile,
+                'is_discoverable' => (bool) $profile->is_discoverable,
+            ],
         ];
     }
 
