@@ -98,5 +98,14 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('call-handoff', function (Request $request) {
             return Limit::perMinute(10)->by('call-handoff:'.($request->user()?->id ?? $request->ip()));
         });
+
+        RateLimiter::for('admin-login', function (Request $request) {
+            $email = mb_strtolower(trim((string) $request->input('email', 'unknown')));
+
+            return [
+                Limit::perMinute(10)->by('admin-login-email:'.$email),
+                Limit::perMinute(30)->by('admin-login-ip:'.$request->ip()),
+            ];
+        });
     }
 }

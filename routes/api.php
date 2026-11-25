@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\Auth\OtpController;
 use App\Http\Controllers\CallController;
@@ -32,6 +33,9 @@ Route::get('/discovery/providers', [DiscoveryController::class, 'providers'])
 
 Route::post('/voice-search', VoiceSearchController::class)
     ->middleware('throttle:discovery');
+
+Route::post('/admin/login', [AdminAuthController::class, 'login'])
+    ->middleware('throttle:admin-login');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('provider/onboarding')->group(function () {

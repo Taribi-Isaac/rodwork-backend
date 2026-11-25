@@ -13,11 +13,13 @@ use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable([
     'phone',
+    'email',
+    'password',
     'recovery_email',
     'recovery_email_verified_at',
     'account_status',
 ])]
-#[Hidden(['remember_token'])]
+#[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -32,6 +34,7 @@ class User extends Authenticatable
     {
         return [
             'recovery_email_verified_at' => 'datetime',
+            'password' => 'hashed',
         ];
     }
 
