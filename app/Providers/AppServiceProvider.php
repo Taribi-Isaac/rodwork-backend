@@ -7,11 +7,13 @@ use App\Contracts\SmsSender;
 use App\Models\ProviderCoverageArea;
 use App\Models\ProviderProfile;
 use App\Models\ServiceCategory;
+use App\Models\User;
 use App\Policies\ProviderCoverageAreaPolicy;
 use App\Policies\ProviderProfilePolicy;
 use App\Policies\ServiceCategoryPolicy;
 use App\Services\LoggingRecoveryEmailSender;
 use App\Services\LoggingSmsSender;
+use App\Services\PermissionService;
 use App\Services\RecordingRecoveryEmailSender;
 use App\Services\RecordingSmsSender;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -53,6 +55,16 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(ServiceCategory::class, ServiceCategoryPolicy::class);
         Gate::policy(ProviderCoverageArea::class, ProviderCoverageAreaPolicy::class);
 
+        Gate::define('admin-access', function (User $user): bool {
+            $permissions = app(PermissionService::class);
+
+            return $permissions->userHas($user, 'provider.suspend')
+                || $permissions->userHas($user, 'provider.close')
+                || $permissions->userHas($user, 'provider.reinstate')
+                || $permissions->userHas($user, 'taxonomy.manage')
+                || $permissions->userHas($user, 'moderation.review');
+        });
+
         RateLimiter::for('health', function (Request $request) {
             return Limit::perMinute(30)->by($request->ip());
         });
@@ -67,11 +79,12 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('otp-verify', function (Request $request) {
+            // Strict IP cap (5/min); phone key remains a secondary guard.
             $phone = (string) $request->input('phone', 'unknown');
 
             return [
-                Limit::perMinute(10)->by('otp-verify-phone:'.$phone),
-                Limit::perMinute(30)->by('otp-verify-ip:'.$request->ip()),
+                Limit::perMinute(5)->by('otp-verify-ip:'.$request->ip()),
+                Limit::perMinute(5)->by('otp-verify-phone:'.$phone),
             ];
         });
 
@@ -97,6 +110,10 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('call-handoff', function (Request $request) {
             return Limit::perMinute(10)->by('call-handoff:'.($request->user()?->id ?? $request->ip()));
+        });
+
+        RateLimiter::for('reports', function (Request $request) {
+            return Limit::perMinute(3)->by('reports:'.($request->user()?->id ?? $request->ip()));
         });
 
         RateLimiter::for('admin-login', function (Request $request) {

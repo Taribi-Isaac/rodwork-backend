@@ -163,7 +163,7 @@ class OtpService
                     throw new ApiException('otp_invalid', 'Invalid or expired code.', 422);
                 }
 
-                $user = User::query()->create([
+                $user = User::query()->forceCreate([
                     'phone' => $phone,
                     'account_status' => 'active',
                 ]);

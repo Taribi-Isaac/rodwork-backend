@@ -16,8 +16,7 @@ class Report extends Model
         'reported_provider_id',
         'reason_category',
         'description',
-        'status',
-        'resolved_by_user_id',
+        // status + resolved_by_user_id are moderation-controlled (forceFill only).
     ];
 
     public function reporter(): BelongsTo

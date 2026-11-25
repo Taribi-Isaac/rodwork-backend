@@ -56,7 +56,7 @@ class AdminLoginTest extends TestCase
 
     public function test_mobile_otp_user_without_staff_role_cannot_admin_login(): void
     {
-        User::query()->create([
+        User::query()->forceCreate([
             'phone' => '+2348111111111',
             'email' => 'customer@example.com',
             'password' => Hash::make('password'),

@@ -13,7 +13,7 @@ class Review extends Model
         'contact_reference_id',
         'rating',
         'text',
-        'provider_response',
+        // provider_response is owner-written via respondAsProvider (forceFill).
     ];
 
     protected function casts(): array

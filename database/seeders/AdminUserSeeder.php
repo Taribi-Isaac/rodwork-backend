@@ -44,14 +44,12 @@ class AdminUserSeeder extends Seeder
             }
         }
 
-        $user = User::query()->updateOrCreate(
-            ['email' => 'admin@rodwork.com'],
-            [
-                'phone' => '+2348000000000',
-                'password' => 'password',
-                'account_status' => 'active',
-            ],
-        );
+        $user = User::query()->firstOrNew(['email' => 'admin@rodwork.com']);
+        $user->forceFill([
+            'phone' => '+2348000000000',
+            'password' => 'password',
+            'account_status' => 'active',
+        ])->save();
 
         $assigned = DB::table('user_role')
             ->where('user_id', $user->id)

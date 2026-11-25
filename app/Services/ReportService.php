@@ -44,7 +44,7 @@ class ReportService
         }
 
         return DB::transaction(function () use ($reporter, $providerId, $reason, $description) {
-            $report = Report::query()->create([
+            $report = Report::query()->forceCreate([
                 'reporter_user_id' => $reporter->id,
                 'reported_provider_id' => $providerId,
                 'reason_category' => $reason,

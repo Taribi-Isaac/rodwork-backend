@@ -74,7 +74,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/reviews', [ReviewController::class, 'store']);
 
-    Route::post('/reports', [ReportController::class, 'store']);
+    Route::post('/reports', [ReportController::class, 'store'])
+        ->middleware('throttle:reports');
 
     Route::post('/provider/block-customer', [BlockCustomerController::class, 'store']);
 
@@ -90,23 +91,27 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/calls/handoff-outcome', [CallController::class, 'handoffOutcome'])
         ->middleware('throttle:call-handoff');
 
-    Route::prefix('admin/taxonomy')->group(function () {
-        Route::post('/categories', [AdminTaxonomyController::class, 'store']);
-        Route::patch('/categories/{category}', [AdminTaxonomyController::class, 'update']);
-        Route::post('/categories/{category}/synonyms', [AdminTaxonomyController::class, 'storeSynonym']);
-        Route::delete('/categories/{category}/synonyms/{synonym}', [AdminTaxonomyController::class, 'destroySynonym']);
-    });
+    Route::middleware('can:admin-access')->group(function () {
+        Route::prefix('admin/taxonomy')->group(function () {
+            Route::post('/categories', [AdminTaxonomyController::class, 'store']);
+            Route::patch('/categories/{category}', [AdminTaxonomyController::class, 'update']);
+            Route::post('/categories/{category}/synonyms', [AdminTaxonomyController::class, 'storeSynonym']);
+            Route::delete('/categories/{category}/synonyms/{synonym}', [AdminTaxonomyController::class, 'destroySynonym']);
+        });
 
-    Route::prefix('admin/providers')->group(function () {
-        Route::get('/', [AdminProviderController::class, 'index']);
-        Route::get('/{provider}', [AdminProviderController::class, 'show']);
-        Route::post('/{provider}/suspend', [AdminProviderController::class, 'suspend']);
-        Route::post('/{provider}/reinstate', [AdminProviderController::class, 'reinstate']);
-    });
+        Route::prefix('admin/providers')->group(function () {
+            Route::get('/', [AdminProviderController::class, 'index']);
+            Route::get('/{provider}', [AdminProviderController::class, 'show']);
+            Route::post('/{provider}/suspend', [AdminProviderController::class, 'suspend'])
+                ->middleware('can:suspend,provider');
+            Route::post('/{provider}/reinstate', [AdminProviderController::class, 'reinstate'])
+                ->middleware('can:reinstate,provider');
+        });
 
-    Route::prefix('admin/reports')->group(function () {
-        Route::get('/', [AdminReportController::class, 'index']);
-        Route::post('/{report}/resolve', [AdminReportController::class, 'resolve']);
+        Route::prefix('admin/reports')->group(function () {
+            Route::get('/', [AdminReportController::class, 'index']);
+            Route::post('/{report}/resolve', [AdminReportController::class, 'resolve']);
+        });
     });
 });
 

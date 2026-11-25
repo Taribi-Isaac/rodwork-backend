@@ -147,7 +147,7 @@ class DiscoveryQuery
             }
 
             $providers = ProviderProfile::query()
-                ->with('user')
+                ->with(['user', 'availability'])
                 ->whereIn('id', $providerIds)
                 ->get()
                 ->keyBy('id');
@@ -157,6 +157,8 @@ class DiscoveryQuery
                 ->where('is_active', true)
                 ->get()
                 ->groupBy('provider_id');
+
+            $latestGpsByProvider = $this->gpsFreshness->latestObservationsFor($providerIds);
 
             $results = [];
             foreach ($providerIds as $providerId) {
@@ -182,7 +184,9 @@ class DiscoveryQuery
                 ])->values()->all();
 
                 $availability = $this->availability->evaluateAvailability($provider);
-                $gps = $this->gpsFreshness->freshnessState($provider);
+                $gps = $this->gpsFreshness->freshnessFromObservation(
+                    $latestGpsByProvider->get($providerId),
+                );
 
                 // Eligibility categoryMatches requires a requested id when coverage
                 // rows are category-scoped. When `q` resolved a category set, pick

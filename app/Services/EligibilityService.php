@@ -31,12 +31,18 @@ class EligibilityService
      */
     public function evaluateAvailability(ProviderProfile $provider, bool $lockForUpdate = false): array
     {
-        $query = ProviderAvailability::query()->where('provider_id', $provider->id);
-        if ($lockForUpdate) {
-            $query->lockForUpdate();
-        }
-        $row = $query->first();
         $labels = config('availability_labels', []);
+
+        if ($lockForUpdate) {
+            $row = ProviderAvailability::query()
+                ->where('provider_id', $provider->id)
+                ->lockForUpdate()
+                ->first();
+        } elseif ($provider->relationLoaded('availability')) {
+            $row = $provider->availability;
+        } else {
+            $row = ProviderAvailability::query()->where('provider_id', $provider->id)->first();
+        }
 
         if ($row === null) {
             // Default (no row) = offline with the offline label.

@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ProviderProfile extends Model
 {
@@ -30,8 +31,8 @@ class ProviderProfile extends Model
         'profile_type',
         'is_mobile',
         'display_name',
-        'is_discoverable',
-        'onboarding_state',
+        // is_discoverable + onboarding_state are privilege-sensitive —
+        // mutate only via ProviderOnboardingStateMachine (forceFill).
     ];
 
     protected function casts(): array
@@ -50,6 +51,16 @@ class ProviderProfile extends Model
     public function coverageAreas(): HasMany
     {
         return $this->hasMany(ProviderCoverageArea::class, 'provider_id');
+    }
+
+    public function availability(): HasOne
+    {
+        return $this->hasOne(ProviderAvailability::class, 'provider_id');
+    }
+
+    public function locationObservations(): HasMany
+    {
+        return $this->hasMany(ProviderLocationObservation::class, 'provider_id');
     }
 
     public function eligibilityStates(): HasMany

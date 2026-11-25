@@ -17,7 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
     'password',
     'recovery_email',
     'recovery_email_verified_at',
-    'account_status',
+    // account_status is privilege-sensitive — set only via forceFill in trusted services.
 ])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable

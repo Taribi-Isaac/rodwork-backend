@@ -116,7 +116,7 @@ class ModerationTest extends TestCase
         $provider = $this->makeDiscoverableProvider('+2348061000004');
         $admin = $this->makeAdminWithPermissions(['moderation.review', 'provider.suspend']);
 
-        $report = Report::query()->create([
+        $report = Report::query()->forceCreate([
             'reporter_user_id' => $customer->id,
             'reported_provider_id' => $provider->id,
             'reason_category' => 'fraud',
@@ -150,7 +150,7 @@ class ModerationTest extends TestCase
         $provider = $this->makeDiscoverableProvider('+2348061000005');
         $admin = $this->makeAdminWithPermissions(['moderation.review']);
 
-        $report = Report::query()->create([
+        $report = Report::query()->forceCreate([
             'reporter_user_id' => $customer->id,
             'reported_provider_id' => $provider->id,
             'reason_category' => 'other',

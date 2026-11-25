@@ -41,7 +41,7 @@ class ProviderOnboardingStateMachine
                 ->first();
 
             if ($profile === null) {
-                $profile = ProviderProfile::query()->create([
+                $profile = ProviderProfile::query()->forceCreate([
                     'user_id' => $user->id,
                     'profile_type' => null,
                     'display_name' => null,

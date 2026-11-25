@@ -26,6 +26,18 @@ class OtpAuthTest extends TestCase
         $this->assertInstanceOf(RecordingSmsSender::class, $this->sms);
         RateLimiter::clear('otp-phone:+2348010000001');
         RateLimiter::clear('otp-ip:127.0.0.1');
+        $this->clearOtpVerifyLimits();
+    }
+
+    private function clearOtpVerifyLimits(?string $phone = null): void
+    {
+        // Named limiter keys are md5(limiterName + Limit::by key) when hashing is on.
+        RateLimiter::clear(md5('otp-verify'.'otp-verify-ip:127.0.0.1'));
+        RateLimiter::clear('otp-verify:otp-verify-ip:127.0.0.1');
+        if ($phone !== null) {
+            RateLimiter::clear(md5('otp-verify'.'otp-verify-phone:'.$phone));
+            RateLimiter::clear('otp-verify:otp-verify-phone:'.$phone);
+        }
     }
 
     public function test_otp_request_creates_hashed_code_not_plaintext(): void
@@ -108,6 +120,7 @@ class OtpAuthTest extends TestCase
     public function test_otp_verify_over_attempted_code_fails(): void
     {
         $phone = '+2348010000006';
+        $this->clearOtpVerifyLimits($phone);
         $this->postJson('/api/auth/otp/request', ['phone' => $phone])->assertOk();
         $real = $this->sms->lastCodeFor($phone);
         $wrong = $real === '000000' ? '000001' : '000000';
@@ -123,6 +136,9 @@ class OtpAuthTest extends TestCase
         $this->assertNotNull($challenge);
         $this->assertNotNull($challenge->consumed_at);
         $this->assertSame(OtpService::MAX_ATTEMPTS, (int) $challenge->attempts);
+
+        // Attempt-exhaustion path needs one more verify; clear IP throttle (5/min).
+        $this->clearOtpVerifyLimits($phone);
 
         $this->postJson('/api/auth/otp/verify', [
             'phone' => $phone,
