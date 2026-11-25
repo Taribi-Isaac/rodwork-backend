@@ -26,7 +26,7 @@ class RodworkTestSeeder extends Seeder
 
         $categories = [
             ['slug' => 'electrician', 'name' => 'Electrician', 'synonyms' => ['electric', 'wiring guy']],
-            ['slug' => 'plumber', 'name' => 'Plumber', 'synonyms' => ['plumbing', 'pipe repair']],
+            ['slug' => 'plumber', 'name' => 'Plumber', 'synonyms' => ['plumbing', 'pipe repair', 'sink is leaking', 'leaking pipe']],
             ['slug' => 'mechanic', 'name' => 'Mechanic', 'synonyms' => ['auto mechanic', 'car repair']],
             ['slug' => 'cleaner', 'name' => 'Cleaner', 'synonyms' => ['cleaning', 'house cleaning']],
             ['slug' => 'ac-technician', 'name' => 'AC Technician', 'synonyms' => ['air conditioning', 'ac repair']],

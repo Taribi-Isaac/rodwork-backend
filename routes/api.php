@@ -11,6 +11,7 @@ use App\Http\Controllers\Provider\CoverageController;
 use App\Http\Controllers\Provider\LocationController;
 use App\Http\Controllers\Provider\OnboardingController;
 use App\Http\Controllers\TaxonomyController;
+use App\Http\Controllers\VoiceSearchController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)
@@ -27,6 +28,9 @@ Route::get('/taxonomy/categories', [TaxonomyController::class, 'index'])
     ->middleware('throttle:taxonomy-public');
 
 Route::get('/discovery/providers', [DiscoveryController::class, 'providers'])
+    ->middleware('throttle:discovery');
+
+Route::post('/voice-search', VoiceSearchController::class)
     ->middleware('throttle:discovery');
 
 Route::middleware('auth:sanctum')->group(function () {
