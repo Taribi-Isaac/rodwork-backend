@@ -8,6 +8,11 @@ use App\Services\PermissionService;
 
 class ProviderProfilePolicy
 {
+    public function viewAny(User $user): bool
+    {
+        return $this->isStaffAdmin($user);
+    }
+
     /**
      * Owner may advance their own onboarding; admins with terminal permissions may act too.
      */
@@ -17,16 +22,31 @@ class ProviderProfilePolicy
             return true;
         }
 
-        $permissions = app(PermissionService::class);
-
-        return $permissions->userHas($user, 'provider.suspend')
-            || $permissions->userHas($user, 'provider.close')
-            || $permissions->userHas($user, 'provider.reinstate');
+        return $this->isStaffAdmin($user);
     }
 
     public function view(User $user, ProviderProfile $profile): bool
     {
         return $this->update($user, $profile);
+    }
+
+    public function suspend(User $user, ProviderProfile $profile): bool
+    {
+        return app(PermissionService::class)->userHas($user, 'provider.suspend');
+    }
+
+    public function reinstate(User $user, ProviderProfile $profile): bool
+    {
+        return app(PermissionService::class)->userHas($user, 'provider.reinstate');
+    }
+
+    private function isStaffAdmin(User $user): bool
+    {
+        $permissions = app(PermissionService::class);
+
+        return $permissions->userHas($user, 'provider.suspend')
+            || $permissions->userHas($user, 'provider.close')
+            || $permissions->userHas($user, 'provider.reinstate');
     }
 
     /** Owner-only availability read/write. */

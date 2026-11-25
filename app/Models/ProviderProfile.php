@@ -47,6 +47,11 @@ class ProviderProfile extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function coverageAreas(): HasMany
+    {
+        return $this->hasMany(ProviderCoverageArea::class, 'provider_id');
+    }
+
     public function eligibilityStates(): HasMany
     {
         return $this->hasMany(EligibilityState::class, 'provider_id');

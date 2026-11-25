@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminProviderController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\Auth\OtpController;
 use App\Http\Controllers\CallController;
@@ -78,4 +79,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/categories/{category}/synonyms', [AdminTaxonomyController::class, 'storeSynonym']);
         Route::delete('/categories/{category}/synonyms/{synonym}', [AdminTaxonomyController::class, 'destroySynonym']);
     });
+
+    Route::prefix('admin/providers')->group(function () {
+        Route::get('/', [AdminProviderController::class, 'index']);
+        Route::get('/{provider}', [AdminProviderController::class, 'show']);
+        Route::post('/{provider}/suspend', [AdminProviderController::class, 'suspend']);
+        Route::post('/{provider}/reinstate', [AdminProviderController::class, 'reinstate']);
+    });
 });
+
