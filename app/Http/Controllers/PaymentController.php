@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\ApiException;
+use App\Models\FeaturedPromotion;
 use App\Models\ProviderProfile;
 use App\Models\Transaction;
 use App\Services\PaystackService;
@@ -21,7 +22,8 @@ class PaymentController extends Controller
     public function initialize(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'purpose' => ['required', 'string', 'in:premium'],
+            'purpose' => ['required', 'string', 'in:premium,promotion'],
+            'service_category_id' => ['sometimes', 'nullable', 'integer', 'exists:service_categories,id'],
         ]);
 
         /** @var \App\Models\User $user */
@@ -31,17 +33,29 @@ class PaymentController extends Controller
         if ($profile === null) {
             throw new ApiException(
                 'provider_required',
-                'A provider profile is required before upgrading to Premium.',
+                'A provider profile is required before purchasing platform products.',
                 400,
             );
         }
 
-        if ($this->premiumPayments->isPremiumActive($profile)) {
-            throw new ApiException(
-                'already_premium',
-                'You are already Premium',
-                400,
-            );
+        $purpose = (string) $validated['purpose'];
+        $serviceCategoryId = array_key_exists('service_category_id', $validated)
+            ? $validated['service_category_id']
+            : null;
+
+        if ($purpose === Transaction::PURPOSE_PREMIUM) {
+            if ($this->premiumPayments->isPremiumActive($profile)) {
+                throw new ApiException(
+                    'already_premium',
+                    'You are already Premium',
+                    400,
+                );
+            }
+            $amountNgn = PremiumPaymentService::PREMIUM_AMOUNT_NGN;
+            $amountKobo = PremiumPaymentService::PREMIUM_AMOUNT_KOBO;
+        } else {
+            $amountNgn = PremiumPaymentService::PROMOTION_AMOUNT_NGN;
+            $amountKobo = PremiumPaymentService::PROMOTION_AMOUNT_KOBO;
         }
 
         $reference = 'RW_'.Str::upper(Str::random(18));
@@ -49,23 +63,24 @@ class PaymentController extends Controller
 
         $paystack = $this->paystack->initialize(
             email: $this->premiumPayments->billingEmailFor($user),
-            amountKobo: PremiumPaymentService::PREMIUM_AMOUNT_KOBO,
+            amountKobo: $amountKobo,
             reference: $reference,
             callbackUrl: $callbackUrl,
             metadata: [
                 'user_id' => $user->id,
                 'provider_id' => $profile->id,
-                'purpose' => Transaction::PURPOSE_PREMIUM,
+                'purpose' => $purpose,
+                'service_category_id' => $serviceCategoryId,
             ],
         );
 
         Transaction::query()->create([
             'user_id' => $user->id,
             'reference' => $paystack['reference'] !== '' ? $paystack['reference'] : $reference,
-            'amount' => PremiumPaymentService::PREMIUM_AMOUNT_NGN,
+            'amount' => $amountNgn,
             'currency' => 'NGN',
             'status' => Transaction::STATUS_PENDING,
-            'purpose' => Transaction::PURPOSE_PREMIUM,
+            'purpose' => $purpose,
         ]);
 
         return response()->json([
@@ -73,8 +88,9 @@ class PaymentController extends Controller
             'access_code' => $paystack['access_code'],
             'reference' => $paystack['reference'] !== '' ? $paystack['reference'] : $reference,
             'public_key' => $this->paystack->publicKey(),
-            'amount' => PremiumPaymentService::PREMIUM_AMOUNT_NGN,
+            'amount' => $amountNgn,
             'currency' => 'NGN',
+            'purpose' => $purpose,
         ]);
     }
 
@@ -96,11 +112,21 @@ class PaymentController extends Controller
         $data = is_array($payload['data'] ?? null) ? $payload['data'] : [];
         $reference = is_string($data['reference'] ?? null) ? $data['reference'] : null;
         $paystackStatus = is_string($data['status'] ?? null) ? $data['status'] : null;
+        $metadata = is_array($data['metadata'] ?? null) ? $data['metadata'] : [];
+        $serviceCategoryId = isset($metadata['service_category_id'])
+            ? (int) $metadata['service_category_id']
+            : null;
+        if ($serviceCategoryId === 0) {
+            $serviceCategoryId = null;
+        }
 
         if ($event === 'charge.success' && $reference !== null && $paystackStatus === 'success') {
             $transaction = Transaction::query()->where('reference', $reference)->first();
             if ($transaction !== null && $transaction->status === Transaction::STATUS_PENDING) {
-                $this->premiumPayments->completeSuccessfulPayment($transaction);
+                $this->premiumPayments->completeSuccessfulPayment(
+                    $transaction,
+                    serviceCategoryId: $serviceCategoryId,
+                );
             }
         }
 
@@ -111,6 +137,7 @@ class PaymentController extends Controller
     {
         $validated = $request->validate([
             'reference' => ['required', 'string', 'max:120'],
+            'service_category_id' => ['sometimes', 'nullable', 'integer', 'exists:service_categories,id'],
         ]);
 
         /** @var \App\Models\User $user */
@@ -125,16 +152,12 @@ class PaymentController extends Controller
             throw new ApiException('transaction_not_found', 'Transaction not found.', 404);
         }
 
-        if ($transaction->status === Transaction::STATUS_SUCCESS) {
-            $profile = ProviderProfile::query()->where('user_id', $user->id)->first();
+        $serviceCategoryId = array_key_exists('service_category_id', $validated)
+            ? $validated['service_category_id']
+            : null;
 
-            return response()->json([
-                'success' => true,
-                'status' => 'success',
-                'reference' => $transaction->reference,
-                'is_premium' => $profile ? $this->premiumPayments->isPremiumActive($profile) : false,
-                'premium_expires_at' => optional($profile?->premium_expires_at)?->toIso8601String(),
-            ]);
+        if ($transaction->status === Transaction::STATUS_SUCCESS) {
+            return response()->json($this->successPayload($transaction, $user->id));
         }
 
         $verified = $this->paystack->verify($transaction->reference);
@@ -151,19 +174,44 @@ class PaymentController extends Controller
             ]);
         }
 
-        $result = $this->premiumPayments->completeSuccessfulPayment(
+        $meta = is_array($verified['raw']['metadata'] ?? null) ? $verified['raw']['metadata'] : [];
+        if ($serviceCategoryId === null && isset($meta['service_category_id'])) {
+            $serviceCategoryId = (int) $meta['service_category_id'] ?: null;
+        }
+
+        $this->premiumPayments->completeSuccessfulPayment(
             $transaction,
             actorUserId: $user->id,
+            serviceCategoryId: $serviceCategoryId,
         );
 
-        return response()->json([
+        return response()->json($this->successPayload($transaction->fresh(), $user->id));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function successPayload(Transaction $transaction, int $userId): array
+    {
+        $profile = ProviderProfile::query()->where('user_id', $userId)->first();
+        $promotion = FeaturedPromotion::query()
+            ->where('transaction_id', $transaction->id)
+            ->first();
+
+        return [
             'success' => true,
             'status' => 'success',
-            'reference' => $result['transaction']->reference,
-            'is_premium' => $result['provider']
-                ? $this->premiumPayments->isPremiumActive($result['provider'])
-                : false,
-            'premium_expires_at' => optional($result['provider']?->premium_expires_at)?->toIso8601String(),
-        ]);
+            'reference' => $transaction->reference,
+            'purpose' => $transaction->purpose,
+            'is_premium' => $profile ? $this->premiumPayments->isPremiumActive($profile) : false,
+            'premium_expires_at' => optional($profile?->premium_expires_at)?->toIso8601String(),
+            'promotion' => $promotion === null ? null : [
+                'id' => $promotion->id,
+                'starts_at' => optional($promotion->starts_at)?->toIso8601String(),
+                'ends_at' => optional($promotion->ends_at)?->toIso8601String(),
+                'status' => $promotion->status,
+                'service_category_id' => $promotion->service_category_id,
+            ],
+        ];
     }
 }

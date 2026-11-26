@@ -18,6 +18,7 @@ use App\Http\Controllers\Provider\BlockCustomerController;
 use App\Http\Controllers\Provider\CoverageController;
 use App\Http\Controllers\Provider\LocationController;
 use App\Http\Controllers\Provider\OnboardingController;
+use App\Http\Controllers\Provider\PromotionController;
 use App\Http\Controllers\Provider\ProviderReviewController;
 use App\Http\Controllers\ProviderPublicController;
 use App\Http\Controllers\ReportController;
@@ -71,6 +72,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/location/revoke/{token}', [LocationShareController::class, 'revoke'])
         ->middleware('throttle:30,1');
     Route::get('/provider/active-shares', [LocationShareController::class, 'activeForProvider'])
+        ->middleware('throttle:60,1');
+    Route::get('/provider/promotions', [PromotionController::class, 'index'])
         ->middleware('throttle:60,1');
 
     Route::prefix('provider/onboarding')->group(function () {

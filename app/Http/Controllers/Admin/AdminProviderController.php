@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\FeaturedPromotion;
 use App\Models\ProviderProfile;
 use App\Models\Transaction;
 use App\Services\AuditLogger;
@@ -218,6 +219,28 @@ class AdminProviderController extends Controller
             ->values()
             ->all();
 
+        $promotions = FeaturedPromotion::query()
+            ->with('serviceCategory:id,name,slug')
+            ->where('provider_id', $profile->id)
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (FeaturedPromotion $promo) => [
+                'id' => $promo->id,
+                'status' => $promo->status,
+                'starts_at' => optional($promo->starts_at)?->toIso8601String(),
+                'ends_at' => optional($promo->ends_at)?->toIso8601String(),
+                'is_active' => $promo->isCurrentlyActive(),
+                'service_category' => $promo->serviceCategory === null ? null : [
+                    'id' => $promo->serviceCategory->id,
+                    'name' => $promo->serviceCategory->name,
+                    'slug' => $promo->serviceCategory->slug,
+                ],
+                'transaction_id' => $promo->transaction_id,
+            ])
+            ->values()
+            ->all();
+
         return [
             'id' => $profile->id,
             'display_name' => $profile->display_name,
@@ -238,6 +261,7 @@ class AdminProviderController extends Controller
             'coverage_areas' => $coverage,
             'services' => $services,
             'transactions' => $transactions,
+            'promotions' => $promotions,
         ];
     }
 }

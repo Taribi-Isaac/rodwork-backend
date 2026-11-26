@@ -15,7 +15,7 @@ class Transaction extends Model
 
     public const PURPOSE_PREMIUM = 'premium';
 
-    public const PURPOSE_ADS = 'ads';
+    public const PURPOSE_PROMOTION = 'promotion';
 
     protected $fillable = [
         'user_id',

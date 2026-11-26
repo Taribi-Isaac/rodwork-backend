@@ -15,7 +15,7 @@ return new class extends Migration
             $table->decimal('amount', 10, 2);
             $table->string('currency', 8)->default('NGN');
             $table->enum('status', ['pending', 'success', 'failed'])->default('pending');
-            $table->enum('purpose', ['premium', 'ads']);
+            $table->enum('purpose', ['premium', 'promotion']);
             $table->timestamps();
 
             $table->index(['user_id', 'status']);

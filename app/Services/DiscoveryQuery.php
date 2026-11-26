@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\FeaturedPromotion;
 use App\Models\ProviderCoverageArea;
 use App\Models\ProviderProfile;
 use App\Models\ServiceCategory;
@@ -32,7 +33,8 @@ class DiscoveryQuery
      *     is_live_nearby: bool,
      *     availability_label: string,
      *     coverage_label: string,
-     *     is_premium: bool
+     *     is_premium: bool,
+     *     is_sponsored: bool
      *   }>,
      *   next_cursor: int|null,
      *   sql: string
@@ -140,8 +142,17 @@ class DiscoveryQuery
             }
 
             if ($providerIds === []) {
+                $sponsoredOnly = $this->sponsoredResults(
+                    categoryFilterIds: $categoryFilterIds,
+                    serviceCategoryId: $serviceCategoryId,
+                    lat: $lat,
+                    lng: $lng,
+                    namedArea: $namedArea,
+                    blockedProviderIds: $blockedProviderIds,
+                );
+
                 return [
-                    'data' => [],
+                    'data' => $sponsoredOnly,
                     'next_cursor' => null,
                     'sql' => $sql,
                 ];
@@ -235,6 +246,7 @@ class DiscoveryQuery
                     'coverage_label' => $this->coverageLabel($rows),
                     // Visual badge only — PRD-M02: Premium must NOT alter organic rank.
                     'is_premium' => $provider->isPremiumActive(),
+                    'is_sponsored' => false,
                 ];
             }
 
@@ -246,14 +258,162 @@ class DiscoveryQuery
                 return $da <=> $db;
             });
 
+            $sponsored = $this->sponsoredResults(
+                categoryFilterIds: $categoryFilterIds,
+                serviceCategoryId: $serviceCategoryId,
+                lat: $lat,
+                lng: $lng,
+                namedArea: $namedArea,
+                blockedProviderIds: $blockedProviderIds,
+            );
+            $sponsoredIds = array_map(
+                static fn (array $row): int => (int) $row['provider_id'],
+                $sponsored,
+            );
+
+            // PRD-M03: Sponsored slots at top; remove those providers from organic list.
+            $organic = array_values(array_filter(
+                $results,
+                static fn (array $row): bool => ! in_array((int) $row['provider_id'], $sponsoredIds, true),
+            ));
+
             $nextCursor = $hasMore ? (int) end($providerIds) : null;
 
             return [
-                'data' => array_values($results),
+                'data' => array_values(array_merge($sponsored, $organic)),
                 'next_cursor' => $nextCursor,
                 'sql' => $sql,
             ];
         });
+    }
+
+    /**
+     * @param  list<int>|null  $categoryFilterIds
+     * @param  list<int>  $blockedProviderIds
+     * @return list<array{
+     *   provider_id: int,
+     *   display_name: string|null,
+     *   approximate_distance_km: float|null,
+     *   is_live_nearby: bool,
+     *   availability_label: string,
+     *   coverage_label: string,
+     *   is_premium: bool,
+     *   is_sponsored: bool
+     * }>
+     */
+    private function sponsoredResults(
+        ?array $categoryFilterIds,
+        ?int $serviceCategoryId,
+        float $lat,
+        float $lng,
+        ?string $namedArea,
+        array $blockedProviderIds,
+    ): array {
+        $promoQuery = FeaturedPromotion::query()
+            ->currentlyActive()
+            ->with(['provider.user', 'provider.availability']);
+
+        if ($categoryFilterIds !== null) {
+            $promoQuery->where(function ($q) use ($categoryFilterIds) {
+                $q->whereNull('service_category_id')
+                    ->orWhereIn('service_category_id', $categoryFilterIds);
+            });
+        } elseif ($serviceCategoryId !== null) {
+            $promoQuery->where(function ($q) use ($serviceCategoryId) {
+                $q->whereNull('service_category_id')
+                    ->orWhere('service_category_id', $serviceCategoryId);
+            });
+        }
+
+        if ($blockedProviderIds !== []) {
+            $promoQuery->whereNotIn('provider_id', $blockedProviderIds);
+        }
+
+        $promotions = $promoQuery
+            ->orderBy('ends_at')
+            ->get()
+            ->unique('provider_id')
+            ->values();
+
+        if ($promotions->isEmpty()) {
+            return [];
+        }
+
+        $providerIds = $promotions->pluck('provider_id')->all();
+        $coverageByProvider = ProviderCoverageArea::query()
+            ->whereIn('provider_id', $providerIds)
+            ->where('is_active', true)
+            ->get()
+            ->groupBy('provider_id');
+        $latestGpsByProvider = $this->gpsFreshness->latestObservationsFor($providerIds);
+
+        $sponsored = [];
+        foreach ($promotions as $promotion) {
+            $provider = $promotion->provider;
+            if ($provider === null || $provider->user === null) {
+                continue;
+            }
+
+            /** @var Collection<int, ProviderCoverageArea> $rows */
+            $rows = $coverageByProvider->get($provider->id, collect());
+            $coveragePayload = $rows->map(fn (ProviderCoverageArea $row) => [
+                'id' => $row->id,
+                'area_type' => $row->area_type,
+                'service_category_id' => $row->service_category_id,
+                'centroid_lat' => $row->centroid_lat !== null ? (float) $row->centroid_lat : null,
+                'centroid_lng' => $row->centroid_lng !== null ? (float) $row->centroid_lng : null,
+                'radius_meters' => $row->radius_meters,
+                'polygon_json' => $row->polygon_json,
+                'named_area' => $row->named_area,
+                'is_active' => $row->is_active,
+            ])->values()->all();
+
+            $availability = $this->availability->evaluateAvailability($provider);
+            $gps = $this->gpsFreshness->freshnessFromObservation(
+                $latestGpsByProvider->get($provider->id),
+            );
+            $requestedCategoryId = $this->requestedCategoryForEligibility(
+                $rows,
+                $categoryFilterIds,
+                $serviceCategoryId,
+            );
+
+            $ctx = new ProviderContext(
+                providerId: $provider->id,
+                accountStatus: $provider->user->account_status,
+                onboardingState: $provider->onboarding_state,
+                profileType: $provider->profile_type,
+                isAvailable: $availability['is_available'],
+                unavailableReason: $availability['reason_code'],
+                requestedServiceCategoryId: $requestedCategoryId,
+                lat: $lat,
+                lng: $lng,
+                requestedNamedArea: $namedArea,
+                coverageRows: $coveragePayload,
+                isMobile: (bool) $provider->is_mobile,
+                gpsFresh: $gps['fresh'],
+                gpsFreshReason: $gps['reason_code'],
+                hasFreshCallAuthorisation: false,
+            );
+
+            $eligibility = $this->evaluator->evaluate($ctx);
+            if (! $eligibility->discoverable) {
+                continue;
+            }
+
+            $sponsored[] = [
+                'provider_id' => $provider->id,
+                'display_name' => $provider->display_name,
+                'approximate_distance_km' => $this->approximateDistanceForProvider($lat, $lng, $rows, $namedArea),
+                'is_live_nearby' => $eligibility->liveNearby,
+                'availability_label' => $availability['label'],
+                'coverage_label' => $this->coverageLabel($rows),
+                'is_premium' => $provider->isPremiumActive(),
+                'is_sponsored' => true,
+            ];
+        }
+
+        return $sponsored;
     }
 
     /**
