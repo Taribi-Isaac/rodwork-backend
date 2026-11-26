@@ -40,7 +40,22 @@ class ProviderProfile extends Model
         return [
             'is_discoverable' => 'boolean',
             'is_mobile' => 'boolean',
+            'is_premium' => 'boolean',
+            'premium_expires_at' => 'datetime',
         ];
+    }
+
+    public function isPremiumActive(): bool
+    {
+        if (! (bool) $this->is_premium) {
+            return false;
+        }
+
+        if ($this->premium_expires_at === null) {
+            return true;
+        }
+
+        return $this->premium_expires_at->isFuture();
     }
 
     public function user(): BelongsTo

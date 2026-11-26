@@ -11,6 +11,7 @@ use App\Http\Controllers\CallController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\Provider\AvailabilityController;
 use App\Http\Controllers\Provider\BlockCustomerController;
 use App\Http\Controllers\Provider\CoverageController;
@@ -52,7 +53,15 @@ Route::get('/providers/{provider}', [ProviderPublicController::class, 'show'])
 Route::get('/providers/{provider}/reviews', [ReviewController::class, 'indexForProvider'])
     ->middleware('throttle:discovery');
 
+Route::post('/payments/webhook', [PaymentController::class, 'webhook'])
+    ->middleware('throttle:60,1');
+
 Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/payments/initialize', [PaymentController::class, 'initialize'])
+        ->middleware('throttle:20,1');
+    Route::post('/payments/verify', [PaymentController::class, 'verify'])
+        ->middleware('throttle:30,1');
+
     Route::prefix('provider/onboarding')->group(function () {
         Route::post('/start', [OnboardingController::class, 'start']);
         Route::get('/state', [OnboardingController::class, 'state']);

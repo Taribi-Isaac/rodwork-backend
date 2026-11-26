@@ -31,7 +31,8 @@ class DiscoveryQuery
      *     approximate_distance_km: float|null,
      *     is_live_nearby: bool,
      *     availability_label: string,
-     *     coverage_label: string
+     *     coverage_label: string,
+     *     is_premium: bool
      *   }>,
      *   next_cursor: int|null,
      *   sql: string
@@ -232,9 +233,12 @@ class DiscoveryQuery
                     'is_live_nearby' => $eligibility->liveNearby,
                     'availability_label' => $availability['label'],
                     'coverage_label' => $this->coverageLabel($rows),
+                    // Visual badge only — PRD-M02: Premium must NOT alter organic rank.
+                    'is_premium' => $provider->isPremiumActive(),
                 ];
             }
 
+            // Organic rank remains distance-only (no Premium boost).
             usort($results, function (array $a, array $b) {
                 $da = $a['approximate_distance_km'] ?? PHP_FLOAT_MAX;
                 $db = $b['approximate_distance_km'] ?? PHP_FLOAT_MAX;

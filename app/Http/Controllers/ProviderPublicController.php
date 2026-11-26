@@ -90,6 +90,8 @@ class ProviderPublicController extends Controller
                 'profile_type' => $profile->profile_type,
                 'is_mobile' => (bool) $profile->is_mobile,
                 'is_discoverable' => (bool) $profile->is_discoverable,
+                'is_premium' => $profile->isPremiumActive(),
+                'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
                 'availability_label' => $availabilityLabel,
                 'coverage_summary' => [
                     'label' => $this->coverageSummaryLabel($namedAreas, $coversAllServices, (bool) $profile->is_mobile),

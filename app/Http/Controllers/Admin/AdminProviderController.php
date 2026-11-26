@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\ProviderProfile;
+use App\Models\Transaction;
 use App\Services\AuditLogger;
 use App\Services\ProviderOnboardingStateMachine;
 use Illuminate\Http\JsonResponse;
@@ -200,6 +201,23 @@ class AdminProviderController extends Controller
             ->values()
             ->all();
 
+        $transactions = Transaction::query()
+            ->where('user_id', $profile->user_id)
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get()
+            ->map(fn (Transaction $tx) => [
+                'id' => $tx->id,
+                'reference' => $tx->reference,
+                'amount' => (string) $tx->amount,
+                'currency' => $tx->currency,
+                'status' => $tx->status,
+                'purpose' => $tx->purpose,
+                'created_at' => optional($tx->created_at)?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
+
         return [
             'id' => $profile->id,
             'display_name' => $profile->display_name,
@@ -207,6 +225,8 @@ class AdminProviderController extends Controller
             'onboarding_state' => $profile->onboarding_state,
             'is_mobile' => (bool) $profile->is_mobile,
             'is_discoverable' => (bool) $profile->is_discoverable,
+            'is_premium' => $profile->isPremiumActive(),
+            'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
             'created_at' => optional($profile->created_at)?->toIso8601String(),
             'user' => [
                 'id' => $profile->user?->id,
@@ -217,6 +237,7 @@ class AdminProviderController extends Controller
             ],
             'coverage_areas' => $coverage,
             'services' => $services,
+            'transactions' => $transactions,
         ];
     }
 }
