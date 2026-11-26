@@ -44,6 +44,10 @@ class StaffService
             throw new ApiException('role_not_found', 'That role does not exist.', 422);
         }
 
+        // Creating additional Super Administrators is allowed. Last-admin
+        // protection only applies when demoting/deactivating the final active Super.
+        $this->assertCanAssignRole($actor, $role);
+
         $email = mb_strtolower(trim($data['email']));
         if (User::query()->whereRaw('LOWER(email) = ?', [$email])->exists()) {
             throw new ApiException('email_taken', 'A user with that email already exists.', 422);
@@ -101,6 +105,9 @@ class StaffService
                 throw new ApiException('role_not_found', 'That role does not exist.', 422);
             }
 
+            $this->assertCanAssignRole($actor, $role);
+
+            // Demoting away from Super Administrator is blocked when this is the last active Super.
             if ((bool) $role->is_super_administrator === false) {
                 $this->assertNotLastSuperAdmin($staff);
             }
@@ -206,6 +213,27 @@ class StaffService
     {
         if (! $this->permissions->userHas($actor, 'staff.manage')) {
             throw new ApiException('forbidden', 'You do not have permission to manage staff.', 403);
+        }
+    }
+
+    private function assertCanAssignRole(User $actor, object $role): void
+    {
+        if (! (bool) $role->is_super_administrator) {
+            return;
+        }
+
+        $actorIsSuper = DB::table('user_role')
+            ->join('roles', 'roles.id', '=', 'user_role.role_id')
+            ->where('user_role.user_id', $actor->id)
+            ->where('roles.is_super_administrator', true)
+            ->exists();
+
+        if (! $actorIsSuper) {
+            throw new ApiException(
+                'forbidden',
+                'Only a Super Administrator can assign the Super Administrator role.',
+                403,
+            );
         }
     }
 

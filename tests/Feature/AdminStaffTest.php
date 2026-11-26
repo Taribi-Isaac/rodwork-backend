@@ -69,6 +69,22 @@ class AdminStaffTest extends TestCase
             ->assertJsonPath('code', 'last_super_admin');
     }
 
+    public function test_super_admin_can_create_another_super_admin(): void
+    {
+        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/admin/staff', [
+            'name' => 'Second Super',
+            'email' => 'super2@rodwork.com',
+            'role' => 'Super Administrator',
+            'password' => 'password123',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('staff.role', 'Super Administrator')
+            ->assertJsonPath('staff.account_status', 'active');
+    }
+
     public function test_staff_manage_required(): void
     {
         $user = User::factory()->create([
