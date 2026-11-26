@@ -11,6 +11,7 @@ use App\Http\Controllers\CallController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\LocationShareController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\Provider\AvailabilityController;
 use App\Http\Controllers\Provider\BlockCustomerController;
@@ -56,11 +57,21 @@ Route::get('/providers/{provider}/reviews', [ReviewController::class, 'indexForP
 Route::post('/payments/webhook', [PaymentController::class, 'webhook'])
     ->middleware('throttle:60,1');
 
+Route::get('/location/track/{token}', [LocationShareController::class, 'track'])
+    ->middleware('throttle:60,1');
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/payments/initialize', [PaymentController::class, 'initialize'])
         ->middleware('throttle:20,1');
     Route::post('/payments/verify', [PaymentController::class, 'verify'])
         ->middleware('throttle:30,1');
+
+    Route::post('/location/share', [LocationShareController::class, 'share'])
+        ->middleware('throttle:20,1');
+    Route::post('/location/revoke/{token}', [LocationShareController::class, 'revoke'])
+        ->middleware('throttle:30,1');
+    Route::get('/provider/active-shares', [LocationShareController::class, 'activeForProvider'])
+        ->middleware('throttle:60,1');
 
     Route::prefix('provider/onboarding')->group(function () {
         Route::post('/start', [OnboardingController::class, 'start']);
