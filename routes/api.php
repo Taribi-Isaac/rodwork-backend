@@ -17,6 +17,7 @@ use App\Http\Controllers\Provider\CoverageController;
 use App\Http\Controllers\Provider\LocationController;
 use App\Http\Controllers\Provider\OnboardingController;
 use App\Http\Controllers\Provider\ProviderReviewController;
+use App\Http\Controllers\ProviderPublicController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\TaxonomyController;
@@ -44,6 +45,9 @@ Route::post('/voice-search', VoiceSearchController::class)
 
 Route::post('/admin/login', [AdminAuthController::class, 'login'])
     ->middleware('throttle:admin-login');
+
+Route::get('/providers/{provider}', [ProviderPublicController::class, 'show'])
+    ->middleware('throttle:discovery');
 
 Route::get('/providers/{provider}/reviews', [ReviewController::class, 'indexForProvider'])
     ->middleware('throttle:discovery');
