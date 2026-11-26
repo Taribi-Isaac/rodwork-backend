@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminProviderController;
 use App\Http\Controllers\Admin\AdminReportController;
+use App\Http\Controllers\Admin\AdminStaffController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\Auth\OtpController;
 use App\Http\Controllers\CallController;
@@ -92,10 +94,15 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('throttle:call-handoff');
 
     Route::middleware('can:admin-access')->group(function () {
-        Route::prefix('admin/taxonomy')->group(function () {
+        Route::get('/admin/me/permissions', [AdminAuthController::class, 'permissions']);
+        Route::get('/admin/dashboard', AdminDashboardController::class);
+
+        Route::middleware('can:taxonomy.manage')->prefix('admin/taxonomy')->group(function () {
+            Route::get('/categories', [AdminTaxonomyController::class, 'index']);
             Route::post('/categories', [AdminTaxonomyController::class, 'store']);
             Route::patch('/categories/{category}', [AdminTaxonomyController::class, 'update']);
             Route::post('/categories/{category}/synonyms', [AdminTaxonomyController::class, 'storeSynonym']);
+            Route::post('/synonyms', [AdminTaxonomyController::class, 'storeSynonymByBody']);
             Route::delete('/categories/{category}/synonyms/{synonym}', [AdminTaxonomyController::class, 'destroySynonym']);
         });
 
@@ -111,6 +118,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('admin/reports')->group(function () {
             Route::get('/', [AdminReportController::class, 'index']);
             Route::post('/{report}/resolve', [AdminReportController::class, 'resolve']);
+        });
+
+        Route::middleware('can:staff.manage')->group(function () {
+            Route::get('/admin/roles', [AdminStaffController::class, 'roles']);
+            Route::get('/admin/staff', [AdminStaffController::class, 'index']);
+            Route::post('/admin/staff', [AdminStaffController::class, 'store']);
+            Route::patch('/admin/staff/{staff}', [AdminStaffController::class, 'update']);
+            Route::delete('/admin/staff/{staff}', [AdminStaffController::class, 'destroy']);
         });
     });
 });

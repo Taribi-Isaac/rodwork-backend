@@ -18,6 +18,32 @@ class TaxonomyController extends Controller
         private readonly TaxonomyService $taxonomy,
     ) {}
 
+    public function index(): JsonResponse
+    {
+        $this->authorize('viewAny', ServiceCategory::class);
+
+        $categories = ServiceCategory::query()
+            ->with(['synonyms' => fn ($q) => $q->orderBy('term')])
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (ServiceCategory $category) => [
+                'id' => $category->id,
+                'parent_id' => $category->parent_id,
+                'slug' => $category->slug,
+                'name' => $category->name,
+                'description' => $category->description,
+                'is_active' => $category->is_active,
+                'sort_order' => $category->sort_order,
+                'synonyms' => $category->synonyms->map(fn ($s) => [
+                    'id' => $s->id,
+                    'term' => $s->term,
+                ])->values()->all(),
+            ]);
+
+        return response()->json(['data' => $categories]);
+    }
+
     public function store(CreateCategoryRequest $request): JsonResponse
     {
         $this->authorize('create', ServiceCategory::class);
@@ -41,6 +67,21 @@ class TaxonomyController extends Controller
         $this->authorize('update', $category);
 
         $synonym = $this->taxonomy->addSynonym($request->user(), $category, $request->validated('term'));
+
+        return response()->json(['synonym' => $synonym], 201);
+    }
+
+    public function storeSynonymByBody(AddSynonymRequest $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'category_id' => ['required', 'integer', 'exists:service_categories,id'],
+            'term' => ['required', 'string', 'max:255'],
+        ]);
+
+        $category = ServiceCategory::query()->findOrFail($validated['category_id']);
+        $this->authorize('update', $category);
+
+        $synonym = $this->taxonomy->addSynonym($request->user(), $category, $validated['term']);
 
         return response()->json(['synonym' => $synonym], 201);
     }

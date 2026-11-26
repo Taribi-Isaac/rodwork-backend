@@ -12,40 +12,35 @@ class AdminUserSeeder extends Seeder
     {
         $now = now();
 
-        $roleId = DB::table('roles')->where('name', 'Super Administrator')->value('id');
-        if ($roleId === null) {
-            $roleId = DB::table('roles')->insertGetId([
-                'name' => 'Super Administrator',
-                'is_super_administrator' => true,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-        } else {
-            DB::table('roles')->where('id', $roleId)->update([
-                'is_super_administrator' => true,
-                'updated_at' => $now,
-            ]);
-        }
+        $roleId = $this->ensureRole('Super Administrator', true, $now);
 
-        // Grant every known permission to Super Administrator.
-        $permissionIds = DB::table('permissions')->pluck('id');
-        foreach ($permissionIds as $permId) {
-            $linked = DB::table('role_permission')
-                ->where('role_id', $roleId)
-                ->where('permission_id', $permId)
-                ->exists();
-            if (! $linked) {
-                DB::table('role_permission')->insert([
-                    'role_id' => $roleId,
-                    'permission_id' => $permId,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-            }
-        }
+        $this->ensureRolePermissions($roleId, DB::table('permissions')->pluck('id')->all(), $now);
+
+        $moderatorId = $this->ensureRole('Moderator', false, $now);
+        $this->ensureRolePermissions($moderatorId, $this->permissionIds([
+            'moderation.review',
+            'provider.suspend',
+            'provider.reinstate',
+        ]), $now);
+
+        $taxonomyEditorId = $this->ensureRole('Taxonomy Editor', false, $now);
+        $this->ensureRolePermissions($taxonomyEditorId, $this->permissionIds([
+            'taxonomy.manage',
+        ]), $now);
+
+        $opsId = $this->ensureRole('Operations', false, $now);
+        $this->ensureRolePermissions($opsId, $this->permissionIds([
+            'staff.manage',
+            'taxonomy.manage',
+            'moderation.review',
+            'provider.suspend',
+            'provider.close',
+            'provider.reinstate',
+        ]), $now);
 
         $user = User::query()->firstOrNew(['email' => 'admin@rodwork.com']);
         $user->forceFill([
+            'name' => 'Super Administrator',
             'phone' => '+2348000000000',
             'password' => 'password',
             'account_status' => 'active',
@@ -65,5 +60,59 @@ class AdminUserSeeder extends Seeder
         }
 
         $this->command?->info('AdminUserSeeder: Super Administrator ready (admin@rodwork.com).');
+    }
+
+    private function ensureRole(string $name, bool $isSuper, $now): int
+    {
+        $roleId = DB::table('roles')->where('name', $name)->value('id');
+        if ($roleId === null) {
+            return (int) DB::table('roles')->insertGetId([
+                'name' => $name,
+                'is_super_administrator' => $isSuper,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }
+
+        DB::table('roles')->where('id', $roleId)->update([
+            'is_super_administrator' => $isSuper,
+            'updated_at' => $now,
+        ]);
+
+        return (int) $roleId;
+    }
+
+    /**
+     * @param  list<int|string>  $permissionIds
+     */
+    private function ensureRolePermissions(int $roleId, array $permissionIds, $now): void
+    {
+        foreach ($permissionIds as $permId) {
+            $linked = DB::table('role_permission')
+                ->where('role_id', $roleId)
+                ->where('permission_id', $permId)
+                ->exists();
+            if (! $linked) {
+                DB::table('role_permission')->insert([
+                    'role_id' => $roleId,
+                    'permission_id' => $permId,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        }
+    }
+
+    /**
+     * @param  list<string>  $names
+     * @return list<int>
+     */
+    private function permissionIds(array $names): array
+    {
+        return DB::table('permissions')
+            ->whereIn('name', $names)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 }

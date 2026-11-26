@@ -13,6 +13,11 @@ class ServiceCategoryPolicy
         return app(PermissionService::class)->userHas($user, 'taxonomy.manage');
     }
 
+    public function viewAny(User $user): bool
+    {
+        return $this->manage($user);
+    }
+
     public function create(User $user): bool
     {
         return $this->manage($user);

@@ -62,7 +62,16 @@ class AppServiceProvider extends ServiceProvider
                 || $permissions->userHas($user, 'provider.close')
                 || $permissions->userHas($user, 'provider.reinstate')
                 || $permissions->userHas($user, 'taxonomy.manage')
-                || $permissions->userHas($user, 'moderation.review');
+                || $permissions->userHas($user, 'moderation.review')
+                || $permissions->userHas($user, 'staff.manage');
+        });
+
+        Gate::define('staff.manage', function (User $user): bool {
+            return app(PermissionService::class)->userHas($user, 'staff.manage');
+        });
+
+        Gate::define('taxonomy.manage', function (User $user): bool {
+            return app(PermissionService::class)->userHas($user, 'taxonomy.manage');
         });
 
         RateLimiter::for('health', function (Request $request) {
