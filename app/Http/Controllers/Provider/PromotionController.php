@@ -52,6 +52,8 @@ class PromotionController extends Controller
                 $promotions,
                 static fn (array $row): bool => (bool) $row['is_active'],
             )),
+            'is_premium' => $profile->isPremiumActive(),
+            'premium_discount_percent' => $profile->isPremiumActive() ? 20 : 0,
         ]);
     }
 }

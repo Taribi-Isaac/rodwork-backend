@@ -3,9 +3,12 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Mail\PasswordResetMailable;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class StaffService
@@ -179,6 +182,19 @@ class StaffService
                 'target_id' => $staff->id,
             ],
         );
+
+        if (filled($staff->email)) {
+            try {
+                Mail::to((string) $staff->email)->send(
+                    new PasswordResetMailable((string) ($staff->name ?? $staff->email)),
+                );
+            } catch (\Throwable $e) {
+                Log::warning('Password reset email failed', [
+                    'staff_id' => $staff->id,
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
     }
 
     public function activeSuperAdminCount(): int

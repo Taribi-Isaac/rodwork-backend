@@ -13,9 +13,11 @@ use App\Policies\ProviderProfilePolicy;
 use App\Policies\ServiceCategoryPolicy;
 use App\Services\LoggingRecoveryEmailSender;
 use App\Services\LoggingSmsSender;
+use App\Services\MailRecoveryEmailSender;
 use App\Services\PermissionService;
 use App\Services\RecordingRecoveryEmailSender;
 use App\Services\RecordingSmsSender;
+use App\Services\TermiiSmsSender;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -34,7 +36,12 @@ class AppServiceProvider extends ServiceProvider
                 return new RecordingSmsSender;
             }
 
-            return new LoggingSmsSender;
+            $driver = strtolower((string) config('services.sms.driver', env('SMS_DRIVER', 'log')));
+
+            return match ($driver) {
+                'termii' => new TermiiSmsSender,
+                default => new LoggingSmsSender,
+            };
         });
 
         $this->app->singleton(RecoveryEmailSender::class, function () {
@@ -42,7 +49,11 @@ class AppServiceProvider extends ServiceProvider
                 return new RecordingRecoveryEmailSender;
             }
 
-            return new LoggingRecoveryEmailSender;
+            $mailer = (string) config('mail.default', 'log');
+
+            return in_array($mailer, ['log', 'array'], true)
+                ? new LoggingRecoveryEmailSender
+                : new MailRecoveryEmailSender;
         });
     }
 

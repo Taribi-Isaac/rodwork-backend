@@ -4,10 +4,15 @@ namespace App\Services;
 
 use App\Contracts\SmsSender;
 use App\Exceptions\ApiException;
+use App\Exceptions\SmsDeliveryException;
+use App\Mail\OtpEmailMailable;
+use App\Mail\WelcomeEmailMailable;
 use App\Models\OtpChallenge;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class OtpService
 {
@@ -60,7 +65,7 @@ class OtpService
                 'created_at' => now(),
             ]);
 
-            $this->smsSender->send($phone, $code);
+            $this->deliverCode($phone, $code, $challenge->user_id);
 
             $this->auditLogger->write(
                 actorUserId: $challenge->user_id,
@@ -157,6 +162,7 @@ class OtpService
             }
 
             $user = User::query()->where('phone', $phone)->lockForUpdate()->first();
+            $isNewUser = false;
 
             if ($user === null) {
                 if ($alreadyConsumed) {
@@ -167,6 +173,7 @@ class OtpService
                     'phone' => $phone,
                     'account_status' => 'active',
                 ]);
+                $isNewUser = true;
             }
 
             if (in_array($user->account_status, ['suspended', 'closed'], true)) {
@@ -196,6 +203,10 @@ class OtpService
                 ],
             );
 
+            if ($isNewUser) {
+                $this->sendWelcomeIfPossible($user);
+            }
+
             return [
                 'token' => $newToken,
                 'user' => [
@@ -205,5 +216,57 @@ class OtpService
                 ],
             ];
         });
+    }
+
+    private function deliverCode(string $phone, string $code, ?int $userId): void
+    {
+        try {
+            $this->smsSender->send($phone, $code);
+
+            return;
+        } catch (SmsDeliveryException $e) {
+            Log::warning('OTP SMS delivery failed; attempting email fallback', [
+                'phone' => $phone,
+                'code_key' => $e->codeKey,
+                'message' => $e->getMessage(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('OTP SMS delivery failed; attempting email fallback', [
+                'phone' => $phone,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        $user = $userId !== null
+            ? User::query()->find($userId)
+            : User::query()->where('phone', $phone)->first();
+
+        $email = $user?->recovery_email;
+        if (! filled($email)) {
+            throw new ApiException(
+                'otp_delivery_failed',
+                'We could not send a verification code by SMS, and no recovery email is on file.',
+                503,
+            );
+        }
+
+        Mail::to((string) $email)->send(new OtpEmailMailable($code));
+    }
+
+    private function sendWelcomeIfPossible(User $user): void
+    {
+        $email = $user->recovery_email ?: $user->email;
+        if (! filled($email)) {
+            return;
+        }
+
+        try {
+            Mail::to((string) $email)->send(new WelcomeEmailMailable((string) ($user->phone ?? '')));
+        } catch (\Throwable $e) {
+            Log::warning('Welcome email failed', [
+                'user_id' => $user->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 }

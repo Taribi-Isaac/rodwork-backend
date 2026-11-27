@@ -63,8 +63,18 @@ class PaymentController extends Controller
             );
         }
 
-        $amountKobo = (int) $plan->price;
-        $amountNgn = $plan->amountNgn();
+        $listKobo = (int) $plan->price;
+        $discountApplied = false;
+        $discountAmountNgn = 0.0;
+        $amountKobo = $listKobo;
+
+        if ($purpose === Plan::TYPE_PROMOTION && $this->premiumPayments->isPremiumActive($profile)) {
+            $discountApplied = true;
+            $amountKobo = (int) round($listKobo * 0.8);
+            $discountAmountNgn = round(($listKobo - $amountKobo) / 100, 2);
+        }
+
+        $amountNgn = round($amountKobo / 100, 2);
 
         $reference = 'RW_'.Str::upper(Str::random(18));
         $callbackUrl = rtrim((string) config('app.url'), '/').'/api/payments/callback';
@@ -80,6 +90,8 @@ class PaymentController extends Controller
                 'purpose' => $purpose,
                 'plan_id' => $plan->id,
                 'service_category_id' => $serviceCategoryId,
+                'discount_applied' => $discountApplied,
+                'discount_amount' => $discountAmountNgn,
             ],
         );
 
@@ -91,6 +103,8 @@ class PaymentController extends Controller
             'status' => Transaction::STATUS_PENDING,
             'purpose' => $purpose,
             'plan_id' => $plan->id,
+            'discount_applied' => $discountApplied,
+            'discount_amount' => $discountAmountNgn,
         ]);
 
         return response()->json([
@@ -102,6 +116,9 @@ class PaymentController extends Controller
             'currency' => 'NGN',
             'purpose' => $purpose,
             'plan_id' => $plan->id,
+            'discount_applied' => $discountApplied,
+            'discount_amount' => $discountAmountNgn,
+            'list_amount' => $plan->amountNgn(),
         ]);
     }
 

@@ -25,12 +25,16 @@ class Transaction extends Model
         'status',
         'purpose',
         'plan_id',
+        'discount_applied',
+        'discount_amount',
     ];
 
     protected function casts(): array
     {
         return [
             'amount' => 'decimal:2',
+            'discount_applied' => 'boolean',
+            'discount_amount' => 'decimal:2',
         ];
     }
 
