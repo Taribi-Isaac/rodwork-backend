@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\FeaturedPromotion;
+use App\Models\Plan;
 use App\Models\ProviderAvailability;
 use App\Models\ProviderCoverageArea;
 use App\Models\ProviderProfile;
@@ -10,6 +11,7 @@ use App\Models\ServiceCategory;
 use App\Models\Transaction;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\RateLimiter;
@@ -26,6 +28,7 @@ class FeaturedPromotionTest extends TestCase
     {
         parent::setUp();
         $this->seed(PermissionSeeder::class);
+        $this->seed(PlanSeeder::class);
         RateLimiter::clear('discovery-ip:127.0.0.1');
         config([
             'services.paystack.secret_key' => self::SECRET,
@@ -42,6 +45,7 @@ class FeaturedPromotionTest extends TestCase
             'is_discoverable' => true,
             'is_premium' => false,
         ]);
+        $plan = Plan::query()->where('type', Plan::TYPE_PROMOTION)->firstOrFail();
         $tx = Transaction::query()->create([
             'user_id' => $user->id,
             'reference' => 'RW_PROMO_WEBHOOK',
@@ -49,6 +53,7 @@ class FeaturedPromotionTest extends TestCase
             'currency' => 'NGN',
             'status' => Transaction::STATUS_PENDING,
             'purpose' => Transaction::PURPOSE_PROMOTION,
+            'plan_id' => $plan->id,
         ]);
 
         $payload = [
@@ -154,6 +159,7 @@ class FeaturedPromotionTest extends TestCase
             'is_discoverable' => true,
             'is_premium' => false,
         ]);
+        $plan = Plan::query()->where('type', Plan::TYPE_PROMOTION)->firstOrFail();
         Transaction::query()->create([
             'user_id' => $user->id,
             'reference' => 'RW_PROMO_VERIFY',
@@ -161,6 +167,7 @@ class FeaturedPromotionTest extends TestCase
             'currency' => 'NGN',
             'status' => Transaction::STATUS_PENDING,
             'purpose' => Transaction::PURPOSE_PROMOTION,
+            'plan_id' => $plan->id,
         ]);
 
         Sanctum::actingAs($user);

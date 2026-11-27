@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             PermissionSeeder::class,
             AdminUserSeeder::class,
+            PlanSeeder::class,
         ]);
 
         // Test taxonomy/providers only when explicitly enabled.

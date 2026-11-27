@@ -20,6 +20,7 @@ class PermissionSeeder extends Seeder
             'taxonomy.manage',
             'moderation.review',
             'staff.manage',
+            'config.manage',
         ];
 
         foreach ($names as $name) {

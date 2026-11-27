@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ApiException;
 use App\Models\FeaturedPromotion;
+use App\Models\Plan;
 use App\Models\ProviderProfile;
 use App\Models\Transaction;
 use App\Services\PaystackService;
@@ -22,7 +23,7 @@ class PaymentController extends Controller
     public function initialize(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'purpose' => ['required', 'string', 'in:premium,promotion'],
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
             'service_category_id' => ['sometimes', 'nullable', 'integer', 'exists:service_categories,id'],
         ]);
 
@@ -38,25 +39,32 @@ class PaymentController extends Controller
             );
         }
 
-        $purpose = (string) $validated['purpose'];
+        /** @var Plan $plan */
+        $plan = Plan::query()->findOrFail($validated['plan_id']);
+
+        if (! $plan->is_active) {
+            throw new ApiException(
+                'plan_inactive',
+                'This plan is not available for purchase.',
+                400,
+            );
+        }
+
+        $purpose = $plan->type;
         $serviceCategoryId = array_key_exists('service_category_id', $validated)
             ? $validated['service_category_id']
             : null;
 
-        if ($purpose === Transaction::PURPOSE_PREMIUM) {
-            if ($this->premiumPayments->isPremiumActive($profile)) {
-                throw new ApiException(
-                    'already_premium',
-                    'You are already Premium',
-                    400,
-                );
-            }
-            $amountNgn = PremiumPaymentService::PREMIUM_AMOUNT_NGN;
-            $amountKobo = PremiumPaymentService::PREMIUM_AMOUNT_KOBO;
-        } else {
-            $amountNgn = PremiumPaymentService::PROMOTION_AMOUNT_NGN;
-            $amountKobo = PremiumPaymentService::PROMOTION_AMOUNT_KOBO;
+        if ($purpose === Plan::TYPE_PREMIUM && $this->premiumPayments->isPremiumActive($profile)) {
+            throw new ApiException(
+                'already_premium',
+                'You are already Premium',
+                400,
+            );
         }
+
+        $amountKobo = (int) $plan->price;
+        $amountNgn = $plan->amountNgn();
 
         $reference = 'RW_'.Str::upper(Str::random(18));
         $callbackUrl = rtrim((string) config('app.url'), '/').'/api/payments/callback';
@@ -70,6 +78,7 @@ class PaymentController extends Controller
                 'user_id' => $user->id,
                 'provider_id' => $profile->id,
                 'purpose' => $purpose,
+                'plan_id' => $plan->id,
                 'service_category_id' => $serviceCategoryId,
             ],
         );
@@ -81,6 +90,7 @@ class PaymentController extends Controller
             'currency' => 'NGN',
             'status' => Transaction::STATUS_PENDING,
             'purpose' => $purpose,
+            'plan_id' => $plan->id,
         ]);
 
         return response()->json([
@@ -91,6 +101,7 @@ class PaymentController extends Controller
             'amount' => $amountNgn,
             'currency' => 'NGN',
             'purpose' => $purpose,
+            'plan_id' => $plan->id,
         ]);
     }
 
@@ -203,6 +214,7 @@ class PaymentController extends Controller
             'status' => 'success',
             'reference' => $transaction->reference,
             'purpose' => $transaction->purpose,
+            'plan_id' => $transaction->plan_id,
             'is_premium' => $profile ? $this->premiumPayments->isPremiumActive($profile) : false,
             'premium_expires_at' => optional($profile?->premium_expires_at)?->toIso8601String(),
             'promotion' => $promotion === null ? null : [

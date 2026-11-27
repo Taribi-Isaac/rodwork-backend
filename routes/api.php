@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminDashboardController;
+use App\Http\Controllers\Admin\AdminPlanController;
 use App\Http\Controllers\Admin\AdminProviderController;
 use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\AdminStaffController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\DiscoveryController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\LocationShareController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\Provider\AvailabilityController;
 use App\Http\Controllers\Provider\BlockCustomerController;
 use App\Http\Controllers\Provider\CoverageController;
@@ -39,6 +41,9 @@ Route::prefix('auth/otp')->group(function () {
 
 Route::get('/taxonomy/categories', [TaxonomyController::class, 'index'])
     ->middleware('throttle:taxonomy-public');
+
+Route::get('/plans', [PlanController::class, 'index'])
+    ->middleware('throttle:60,1');
 
 Route::get('/discovery/providers', [DiscoveryController::class, 'providers'])
     ->middleware('throttle:discovery');
@@ -153,6 +158,12 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/admin/staff', [AdminStaffController::class, 'store']);
             Route::patch('/admin/staff/{staff}', [AdminStaffController::class, 'update']);
             Route::delete('/admin/staff/{staff}', [AdminStaffController::class, 'destroy']);
+        });
+
+        Route::middleware('can:config.manage')->prefix('admin/plans')->group(function () {
+            Route::get('/', [AdminPlanController::class, 'index']);
+            Route::post('/', [AdminPlanController::class, 'store']);
+            Route::patch('/{plan}', [AdminPlanController::class, 'update']);
         });
     });
 });

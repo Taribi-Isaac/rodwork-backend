@@ -2,7 +2,9 @@
 
 namespace App\Services;
 
+use App\Exceptions\ApiException;
 use App\Models\FeaturedPromotion;
+use App\Models\Plan;
 use App\Models\ProviderProfile;
 use App\Models\Transaction;
 use App\Models\User;
@@ -10,14 +12,6 @@ use Illuminate\Support\Facades\DB;
 
 class PremiumPaymentService
 {
-    public const PREMIUM_AMOUNT_NGN = 2500.00;
-
-    public const PREMIUM_AMOUNT_KOBO = 250000;
-
-    public const PROMOTION_AMOUNT_NGN = 1000.00;
-
-    public const PROMOTION_AMOUNT_KOBO = 100000;
-
     public function __construct(
         private readonly AuditLogger $auditLogger,
     ) {}
@@ -53,7 +47,11 @@ class PremiumPaymentService
     ): array {
         return DB::transaction(function () use ($transaction, $actorUserId, $serviceCategoryId) {
             /** @var Transaction $locked */
-            $locked = Transaction::query()->whereKey($transaction->id)->lockForUpdate()->firstOrFail();
+            $locked = Transaction::query()
+                ->with('plan')
+                ->whereKey($transaction->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
             if ($locked->status === Transaction::STATUS_SUCCESS) {
                 $provider = ProviderProfile::query()
@@ -72,6 +70,21 @@ class PremiumPaymentService
                 ];
             }
 
+            $plan = $locked->plan;
+            if ($plan === null && $locked->plan_id !== null) {
+                $plan = Plan::query()->find($locked->plan_id);
+            }
+
+            if ($plan === null) {
+                throw new ApiException(
+                    'plan_required',
+                    'Transaction is missing an associated plan for fulfillment.',
+                    500,
+                );
+            }
+
+            $durationDays = max(1, (int) $plan->duration_days);
+
             $locked->forceFill(['status' => Transaction::STATUS_SUCCESS])->save();
 
             $provider = ProviderProfile::query()
@@ -86,7 +99,7 @@ class PremiumPaymentService
             if ($locked->purpose === Transaction::PURPOSE_PREMIUM && $provider !== null) {
                 $provider->forceFill([
                     'is_premium' => true,
-                    'premium_expires_at' => now()->addMonth(),
+                    'premium_expires_at' => now()->addDays($durationDays),
                 ])->save();
                 $granted = true;
             }
@@ -101,7 +114,7 @@ class PremiumPaymentService
                         'provider_id' => $provider->id,
                         'service_category_id' => $serviceCategoryId,
                         'starts_at' => now(),
-                        'ends_at' => now()->addDays(FeaturedPromotion::DURATION_DAYS),
+                        'ends_at' => now()->addDays($durationDays),
                         'transaction_id' => $locked->id,
                         'status' => FeaturedPromotion::STATUS_ACTIVE,
                     ]);
@@ -122,6 +135,8 @@ class PremiumPaymentService
                     'amount' => (string) $locked->amount,
                     'currency' => $locked->currency,
                     'purpose' => $locked->purpose,
+                    'plan_id' => $plan->id,
+                    'duration_days' => $durationDays,
                     'premium_granted' => $granted,
                     'promotion_created' => $promotionCreated,
                     'provider_id' => $provider?->id,

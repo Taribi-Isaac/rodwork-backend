@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\AuditEvent;
+use App\Models\Plan;
 use App\Models\ProviderProfile;
 use App\Models\Transaction;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
+use Database\Seeders\PlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Laravel\Sanctum\Sanctum;
@@ -22,6 +24,7 @@ class PaymentPremiumTest extends TestCase
     {
         parent::setUp();
         $this->seed(PermissionSeeder::class);
+        $this->seed(PlanSeeder::class);
         config([
             'services.paystack.secret_key' => self::SECRET,
             'services.paystack.public_key' => 'pk_test_rodwork_unit',
@@ -62,6 +65,7 @@ class PaymentPremiumTest extends TestCase
             'is_premium' => false,
         ]);
 
+        $plan = Plan::query()->where('type', Plan::TYPE_PREMIUM)->firstOrFail();
         $tx = Transaction::query()->create([
             'user_id' => $user->id,
             'reference' => 'RW_WEBHOOK_OK',
@@ -69,6 +73,7 @@ class PaymentPremiumTest extends TestCase
             'currency' => 'NGN',
             'status' => Transaction::STATUS_PENDING,
             'purpose' => Transaction::PURPOSE_PREMIUM,
+            'plan_id' => $plan->id,
         ]);
 
         $payload = [
@@ -129,6 +134,7 @@ class PaymentPremiumTest extends TestCase
             'is_discoverable' => true,
             'is_premium' => false,
         ]);
+        $plan = Plan::query()->where('type', Plan::TYPE_PREMIUM)->firstOrFail();
         Transaction::query()->create([
             'user_id' => $user->id,
             'reference' => 'RW_VERIFY_OK',
@@ -136,6 +142,7 @@ class PaymentPremiumTest extends TestCase
             'currency' => 'NGN',
             'status' => Transaction::STATUS_PENDING,
             'purpose' => Transaction::PURPOSE_PREMIUM,
+            'plan_id' => $plan->id,
         ]);
 
         Sanctum::actingAs($user);
@@ -162,10 +169,11 @@ class PaymentPremiumTest extends TestCase
             'is_premium' => true,
             'premium_expires_at' => now()->addDays(10),
         ]);
+        $plan = Plan::query()->where('type', Plan::TYPE_PREMIUM)->firstOrFail();
 
         Sanctum::actingAs($user);
 
-        $this->postJson('/api/payments/initialize', ['purpose' => 'premium'])
+        $this->postJson('/api/payments/initialize', ['plan_id' => $plan->id])
             ->assertStatus(400)
             ->assertJsonPath('code', 'already_premium');
     }
