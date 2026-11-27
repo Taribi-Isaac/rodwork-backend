@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\ProviderCoverageArea;
 use App\Models\ProviderProfile;
 use App\Models\Review;
+use App\Services\ProviderPhotoService;
 use App\Services\ReviewService;
 use Illuminate\Http\JsonResponse;
 
@@ -16,6 +17,7 @@ class ProviderPublicController extends Controller
 {
     public function __construct(
         private readonly ReviewService $reviews,
+        private readonly ProviderPhotoService $photos,
     ) {}
 
     public function show(int $provider): JsonResponse
@@ -92,6 +94,8 @@ class ProviderPublicController extends Controller
                 'is_discoverable' => (bool) $profile->is_discoverable,
                 'is_premium' => $profile->isPremiumActive(),
                 'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
+                'profile_photo_url' => $this->photos->publicUrl($profile->profile_photo_path),
+                'business_photo_url' => $this->photos->publicUrl($profile->business_photo_path),
                 'availability_label' => $availabilityLabel,
                 'coverage_summary' => [
                     'label' => $this->coverageSummaryLabel($namedAreas, $coversAllServices, (bool) $profile->is_mobile),

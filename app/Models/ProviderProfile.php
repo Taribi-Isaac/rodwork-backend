@@ -31,6 +31,7 @@ class ProviderProfile extends Model
         'profile_type',
         'is_mobile',
         'display_name',
+        // Photo paths are set via ProviderPhotoService (forceFill).
         // is_discoverable + onboarding_state are privilege-sensitive —
         // mutate only via ProviderOnboardingStateMachine (forceFill).
     ];

@@ -8,6 +8,7 @@ use App\Models\ProviderProfile;
 use App\Models\Transaction;
 use App\Services\AuditLogger;
 use App\Services\ProviderOnboardingStateMachine;
+use App\Services\ProviderPhotoService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ class AdminProviderController extends Controller
     public function __construct(
         private readonly ProviderOnboardingStateMachine $stateMachine,
         private readonly AuditLogger $auditLogger,
+        private readonly ProviderPhotoService $photos,
     ) {}
 
     public function index(Request $request): JsonResponse
@@ -250,6 +252,8 @@ class AdminProviderController extends Controller
             'is_discoverable' => (bool) $profile->is_discoverable,
             'is_premium' => $profile->isPremiumActive(),
             'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
+            'profile_photo_url' => $this->photos->publicUrl($profile->profile_photo_path),
+            'business_photo_url' => $this->photos->publicUrl($profile->business_photo_path),
             'created_at' => optional($profile->created_at)?->toIso8601String(),
             'user' => [
                 'id' => $profile->user?->id,

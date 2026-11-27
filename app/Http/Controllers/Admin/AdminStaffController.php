@@ -37,6 +37,21 @@ class AdminStaffController extends Controller
         return response()->json(['staff' => $updated]);
     }
 
+    public function resetPassword(Request $request, User $staff): JsonResponse
+    {
+        $validated = $request->validate([
+            'new_password' => ['required', 'string', 'min:8', 'max:255'],
+        ]);
+
+        $this->staff->resetPassword(
+            $request->user(),
+            $staff,
+            (string) $validated['new_password'],
+        );
+
+        return response()->json(['success' => true]);
+    }
+
     public function destroy(Request $request, User $staff): JsonResponse
     {
         $updated = $this->staff->deactivate($request->user(), $staff);
@@ -48,6 +63,7 @@ class AdminStaffController extends Controller
     {
         return response()->json([
             'data' => $this->staff->listRoles(),
+            'active_super_admin_count' => $this->staff->activeSuperAdminCount(),
         ]);
     }
 }

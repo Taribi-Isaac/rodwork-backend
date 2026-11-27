@@ -89,6 +89,8 @@ class ProviderOnboardingStateMachine
                 'is_discoverable' => (bool) $profile->is_discoverable,
                 'is_premium' => $profile->isPremiumActive(),
                 'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
+                'profile_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->profile_photo_path),
+                'business_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->business_photo_path),
             ],
         ];
     }

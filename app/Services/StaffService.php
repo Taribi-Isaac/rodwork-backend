@@ -161,6 +161,37 @@ class StaffService
         return $this->update($actor, $staff, ['account_status' => 'suspended']);
     }
 
+    public function resetPassword(User $actor, User $staff, string $newPassword): void
+    {
+        $this->assertCanManage($actor);
+        $this->assertIsStaff($staff);
+
+        $staff->forceFill(['password' => $newPassword])->save();
+
+        $this->audit->write(
+            actorUserId: $actor->id,
+            action: 'password_reset',
+            targetType: $staff,
+            targetId: $staff->id,
+            reason: 'admin_reset',
+            metadata: [
+                'actor_id' => $actor->id,
+                'target_id' => $staff->id,
+            ],
+        );
+    }
+
+    public function activeSuperAdminCount(): int
+    {
+        return (int) DB::table('user_role')
+            ->join('roles', 'roles.id', '=', 'user_role.role_id')
+            ->join('users', 'users.id', '=', 'user_role.user_id')
+            ->where('roles.is_super_administrator', true)
+            ->where('users.account_status', 'active')
+            ->distinct('users.id')
+            ->count('users.id');
+    }
+
     /**
      * @return list<array<string, mixed>>
      */
@@ -197,6 +228,8 @@ class StaffService
             ->orderBy('roles.name')
             ->get(['roles.id', 'roles.name', 'roles.is_super_administrator']);
 
+        $isSuper = $roles->contains(fn ($role) => (bool) $role->is_super_administrator);
+
         return [
             'id' => $user->id,
             'name' => $user->name,
@@ -205,6 +238,7 @@ class StaffService
             'account_status' => $user->account_status,
             'roles' => $roles->pluck('name')->map(fn ($n) => (string) $n)->values()->all(),
             'role' => $roles->first()?->name,
+            'is_super_administrator' => $isSuper,
             'created_at' => optional($user->created_at)?->toIso8601String(),
         ];
     }

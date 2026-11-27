@@ -10,6 +10,7 @@ use App\Services\Eligibility\ProviderContext;
 use App\Support\GeoMath;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Read-only discovery over declared coverage + EligibilityEvaluator.
@@ -247,6 +248,7 @@ class DiscoveryQuery
                     // Visual badge only — PRD-M02: Premium must NOT alter organic rank.
                     'is_premium' => $provider->isPremiumActive(),
                     'is_sponsored' => false,
+                    'profile_photo_url' => $this->photoUrl($provider->profile_photo_path),
                 ];
             }
 
@@ -410,10 +412,20 @@ class DiscoveryQuery
                 'coverage_label' => $this->coverageLabel($rows),
                 'is_premium' => $provider->isPremiumActive(),
                 'is_sponsored' => true,
+                'profile_photo_url' => $this->photoUrl($provider->profile_photo_path),
             ];
         }
 
         return $sponsored;
+    }
+
+    private function photoUrl(?string $path): ?string
+    {
+        if ($path === null || $path === '') {
+            return null;
+        }
+
+        return Storage::disk('public')->url($path);
     }
 
     /**
