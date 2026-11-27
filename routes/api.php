@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminProviderController;
 use App\Http\Controllers\Admin\AdminReportController;
 use App\Http\Controllers\Admin\AdminStaffController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\OtpController;
 use App\Http\Controllers\CallController;
 use App\Http\Controllers\ContactController;
@@ -82,9 +83,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/provider/promotions', [PromotionController::class, 'index'])
         ->middleware('throttle:60,1');
     Route::post('/provider/upload-photo', [PhotoUploadController::class, 'store'])
-        ->middleware('throttle:20,1');
+        ->middleware('throttle:10,1');
     Route::delete('/provider/upload-photo/{type}', [PhotoUploadController::class, 'destroy'])
-        ->middleware('throttle:20,1');
+        ->middleware('throttle:10,1');
+
+    Route::post('/account/close', [AccountController::class, 'close'])
+        ->middleware('throttle:5,1');
+    Route::get('/contacts/recent', [ContactController::class, 'recent'])
+        ->middleware('throttle:60,1');
 
     Route::prefix('provider/onboarding')->group(function () {
         Route::post('/start', [OnboardingController::class, 'start']);
@@ -162,7 +168,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/admin/staff', [AdminStaffController::class, 'index']);
             Route::post('/admin/staff', [AdminStaffController::class, 'store']);
             Route::patch('/admin/staff/{staff}', [AdminStaffController::class, 'update']);
-            Route::post('/admin/staff/{staff}/reset-password', [AdminStaffController::class, 'resetPassword']);
+            Route::post('/admin/staff/{staff}/reset-password', [AdminStaffController::class, 'resetPassword'])
+                ->middleware('throttle:5,1');
             Route::delete('/admin/staff/{staff}', [AdminStaffController::class, 'destroy']);
         });
 

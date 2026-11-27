@@ -65,6 +65,23 @@ class ProviderPhotoUploadTest extends TestCase
             ->assertStatus(422);
     }
 
+    public function test_renamed_php_file_is_rejected_by_magic_bytes(): void
+    {
+        [$user] = $this->providerUser();
+        Sanctum::actingAs($user);
+
+        $path = tempnam(sys_get_temp_dir(), 'rwphp').'.jpg';
+        file_put_contents($path, "<?php echo 'pwned'; ?>");
+
+        $malicious = new UploadedFile($path, 'shell.jpg', 'image/jpeg', null, true);
+
+        $this->post('/api/provider/upload-photo', [
+            'type' => 'profile',
+            'photo' => $malicious,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+    }
+
     public function test_file_over_2mb_is_rejected(): void
     {
         [$user] = $this->providerUser();

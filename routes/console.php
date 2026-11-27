@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command('rodwork:prune')
     ->dailyAt('03:00')
     ->timezone('Africa/Lagos');
+
+Schedule::command('rodwork:expire-subscriptions')
+    ->dailyAt('03:00')
+    ->timezone('Africa/Lagos');

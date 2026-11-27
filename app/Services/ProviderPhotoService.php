@@ -28,11 +28,8 @@ class ProviderPhotoService
     public function upload(ProviderProfile $profile, UploadedFile $photo, string $type, int $actorUserId): array
     {
         $column = $this->columnForType($type);
-        $extension = strtolower((string) $photo->getClientOriginalExtension());
-        if (! in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
-            $mime = (string) $photo->getMimeType();
-            $extension = str_contains($mime, 'png') ? 'png' : 'jpg';
-        }
+        $detectedMime = $this->assertMagicMime($photo);
+        $extension = str_contains($detectedMime, 'png') ? 'png' : 'jpg';
 
         $filename = sprintf(
             'providers/%d/%s_%s.%s',
@@ -121,10 +118,39 @@ class ProviderPhotoService
         // Re-encode after scale-down — strips EXIF/metadata.
         $image->scaleDown(width: self::MAX_EDGE, height: self::MAX_EDGE);
 
-        if (str_contains(strtolower($extension), 'png') || $photo->getMimeType() === 'image/png') {
+        if ($extension === 'png') {
             return (string) $image->toPng();
         }
 
         return (string) $image->toJpeg(quality: 85);
+    }
+
+    /**
+     * Reject renamed/non-image payloads even if the client spoofs MIME/extension.
+     */
+    private function assertMagicMime(UploadedFile $photo): string
+    {
+        $path = $photo->getRealPath();
+        if (! is_string($path) || $path === '' || ! is_file($path)) {
+            throw new ApiException('invalid_photo', 'Could not read the uploaded file.', 422);
+        }
+
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo === false) {
+            throw new ApiException('upload_failed', 'Could not inspect the uploaded file.', 500);
+        }
+
+        $mime = finfo_file($finfo, $path);
+        finfo_close($finfo);
+
+        if (! is_string($mime) || ! in_array($mime, ['image/jpeg', 'image/png'], true)) {
+            throw new ApiException(
+                'invalid_photo',
+                'Only JPEG and PNG images are allowed.',
+                422,
+            );
+        }
+
+        return $mime;
     }
 }

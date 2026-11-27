@@ -4,11 +4,11 @@ namespace App\Http\Controllers\Provider;
 
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Provider\DeletePhotoRequest;
+use App\Http\Requests\Provider\UploadPhotoRequest;
 use App\Models\ProviderProfile;
 use App\Services\ProviderPhotoService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class PhotoUploadController extends Controller
 {
@@ -16,27 +16,13 @@ class PhotoUploadController extends Controller
         private readonly ProviderPhotoService $photos,
     ) {}
 
-    public function store(Request $request): JsonResponse
+    public function store(UploadPhotoRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'type' => ['required', 'string', Rule::in([
-                ProviderPhotoService::TYPE_PROFILE,
-                ProviderPhotoService::TYPE_BUSINESS,
-            ])],
-            'photo' => [
-                'required',
-                'file',
-                'max:2048', // KB → 2 MB
-                'mimes:jpeg,jpg,png',
-                'mimetypes:image/jpeg,image/png',
-            ],
-        ]);
-
         $profile = $this->ownProvider($request->user()->id);
         $result = $this->photos->upload(
             $profile,
             $request->file('photo'),
-            (string) $validated['type'],
+            (string) $request->validated('type'),
             (int) $request->user()->id,
         );
 
@@ -46,17 +32,10 @@ class PhotoUploadController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, string $type): JsonResponse
+    public function destroy(DeletePhotoRequest $request, string $type): JsonResponse
     {
-        if (! in_array($type, [
-            ProviderPhotoService::TYPE_PROFILE,
-            ProviderPhotoService::TYPE_BUSINESS,
-        ], true)) {
-            throw new ApiException('invalid_photo_type', 'Photo type must be profile or business.', 422);
-        }
-
         $profile = $this->ownProvider($request->user()->id);
-        $this->photos->delete($profile, $type, (int) $request->user()->id);
+        $this->photos->delete($profile, (string) $request->validated('type'), (int) $request->user()->id);
 
         return response()->json(['success' => true, 'type' => $type]);
     }
