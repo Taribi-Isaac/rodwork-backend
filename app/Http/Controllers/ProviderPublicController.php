@@ -96,6 +96,9 @@ class ProviderPublicController extends Controller
                 'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
                 'profile_photo_url' => $this->photos->publicUrl($profile->profile_photo_path),
                 'business_photo_url' => $this->photos->publicUrl($profile->business_photo_path),
+                'bio' => $profile->bio,
+                'business_name' => $profile->business_name,
+                'portfolio_image_urls' => $this->photos->portfolioUrls($profile),
                 'availability_label' => $availabilityLabel,
                 'coverage_summary' => [
                     'label' => $this->coverageSummaryLabel($namedAreas, $coversAllServices, (bool) $profile->is_mobile),

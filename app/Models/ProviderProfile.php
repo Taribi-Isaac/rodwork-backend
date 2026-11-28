@@ -45,6 +45,7 @@ class ProviderProfile extends Model
             'premium_expires_at' => 'datetime',
             'recovery_email_required_by' => 'datetime',
             'last_availability_reminder_at' => 'datetime',
+            'portfolio_images' => 'array',
         ];
     }
 

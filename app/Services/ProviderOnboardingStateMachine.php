@@ -90,8 +90,11 @@ class ProviderOnboardingStateMachine
                 'is_premium' => $profile->isPremiumActive(),
                 'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
                 'recovery_email_required_by' => optional($profile->recovery_email_required_by)?->toIso8601String(),
+                'bio' => $profile->bio,
+                'business_name' => $profile->business_name,
                 'profile_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->profile_photo_path),
                 'business_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->business_photo_path),
+                'portfolio_image_urls' => app(ProviderPhotoService::class)->portfolioUrls($profile),
             ],
         ];
     }

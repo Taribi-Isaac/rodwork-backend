@@ -18,6 +18,8 @@ class ProviderPhotoService
 
     public const MAX_EDGE = 800;
 
+    public const MAX_PORTFOLIO = 4;
+
     public function __construct(
         private readonly AuditLogger $auditLogger,
     ) {}
@@ -108,6 +110,185 @@ class ProviderPhotoService
         }
 
         return Storage::disk('public')->url($path);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function portfolioUrls(ProviderProfile $profile): array
+    {
+        $paths = $this->portfolioPaths($profile);
+        $urls = [];
+        foreach ($paths as $path) {
+            $url = $this->publicUrl($path);
+            if (is_string($url) && $url !== '') {
+                $urls[] = $url;
+            }
+        }
+
+        return $urls;
+    }
+
+    /**
+     * Append one portfolio image (max 4). Reuses EXIF strip + resize.
+     *
+     * @return array{portfolio_images: list<string>, portfolio_image_urls: list<string>, path: string}
+     */
+    public function uploadPortfolio(ProviderProfile $profile, UploadedFile $photo, int $actorUserId): array
+    {
+        $paths = $this->portfolioPaths($profile);
+        if (count($paths) >= self::MAX_PORTFOLIO) {
+            throw new ApiException(
+                'portfolio_full',
+                'You can upload at most 4 portfolio photos.',
+                422,
+            );
+        }
+
+        $detectedMime = $this->assertMagicMime($photo);
+        $extension = str_contains($detectedMime, 'png') ? 'png' : 'jpg';
+        $filename = sprintf(
+            'providers/%d/portfolio_%s.%s',
+            $profile->id,
+            Str::lower(Str::random(16)),
+            $extension,
+        );
+
+        $processed = $this->processImage($photo, $extension);
+        $disk = Storage::disk('public');
+        if ($disk->put($filename, $processed) === false) {
+            throw new ApiException('upload_failed', 'Could not store the photo.', 500);
+        }
+
+        $paths[] = $filename;
+        $profile->forceFill(['portfolio_images' => $paths])->save();
+
+        $this->auditLogger->write(
+            actorUserId: $actorUserId,
+            action: 'provider.portfolio_uploaded',
+            targetType: $profile,
+            targetId: $profile->id,
+            reason: 'portfolio',
+            metadata: ['path' => $filename, 'count' => count($paths)],
+        );
+
+        return [
+            'portfolio_images' => $paths,
+            'portfolio_image_urls' => $this->portfolioUrls($profile->fresh()),
+            'path' => $filename,
+        ];
+    }
+
+    /**
+     * Replace portfolio image at index (or append if index == count when < 4).
+     *
+     * @return array{portfolio_images: list<string>, portfolio_image_urls: list<string>}
+     */
+    public function replacePortfolio(ProviderProfile $profile, int $index, UploadedFile $photo, int $actorUserId): array
+    {
+        $paths = $this->portfolioPaths($profile);
+        if ($index < 0 || $index > count($paths) || $index >= self::MAX_PORTFOLIO) {
+            throw new ApiException('invalid_portfolio_index', 'Portfolio image index is invalid.', 422);
+        }
+
+        $detectedMime = $this->assertMagicMime($photo);
+        $extension = str_contains($detectedMime, 'png') ? 'png' : 'jpg';
+        $filename = sprintf(
+            'providers/%d/portfolio_%s.%s',
+            $profile->id,
+            Str::lower(Str::random(16)),
+            $extension,
+        );
+
+        $processed = $this->processImage($photo, $extension);
+        $disk = Storage::disk('public');
+        if ($disk->put($filename, $processed) === false) {
+            throw new ApiException('upload_failed', 'Could not store the photo.', 500);
+        }
+
+        if ($index < count($paths)) {
+            $previous = $paths[$index];
+            $paths[$index] = $filename;
+            if (is_string($previous) && $previous !== '' && $previous !== $filename && $disk->exists($previous)) {
+                $disk->delete($previous);
+            }
+        } else {
+            $paths[] = $filename;
+        }
+
+        $profile->forceFill(['portfolio_images' => array_values($paths)])->save();
+
+        $this->auditLogger->write(
+            actorUserId: $actorUserId,
+            action: 'provider.portfolio_replaced',
+            targetType: $profile,
+            targetId: $profile->id,
+            reason: 'portfolio',
+            metadata: ['path' => $filename, 'index' => $index],
+        );
+
+        return [
+            'portfolio_images' => array_values($paths),
+            'portfolio_image_urls' => $this->portfolioUrls($profile->fresh()),
+        ];
+    }
+
+    /**
+     * @return array{portfolio_images: list<string>, portfolio_image_urls: list<string>}
+     */
+    public function deletePortfolio(ProviderProfile $profile, int $index, int $actorUserId): array
+    {
+        $paths = $this->portfolioPaths($profile);
+        if ($index < 0 || $index >= count($paths)) {
+            throw new ApiException('invalid_portfolio_index', 'Portfolio image index is invalid.', 422);
+        }
+
+        $removed = $paths[$index];
+        unset($paths[$index]);
+        $paths = array_values($paths);
+
+        $disk = Storage::disk('public');
+        if (is_string($removed) && $removed !== '' && $disk->exists($removed)) {
+            $disk->delete($removed);
+        }
+
+        $profile->forceFill([
+            'portfolio_images' => $paths === [] ? null : $paths,
+        ])->save();
+
+        $this->auditLogger->write(
+            actorUserId: $actorUserId,
+            action: 'provider.portfolio_deleted',
+            targetType: $profile,
+            targetId: $profile->id,
+            reason: 'portfolio',
+            metadata: ['path' => $removed, 'index' => $index],
+        );
+
+        return [
+            'portfolio_images' => $paths,
+            'portfolio_image_urls' => $this->portfolioUrls($profile->fresh()),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function portfolioPaths(ProviderProfile $profile): array
+    {
+        $raw = $profile->portfolio_images;
+        if (! is_array($raw)) {
+            return [];
+        }
+
+        $paths = [];
+        foreach ($raw as $path) {
+            if (is_string($path) && $path !== '') {
+                $paths[] = $path;
+            }
+        }
+
+        return array_values($paths);
     }
 
     private function columnForType(string $type): string

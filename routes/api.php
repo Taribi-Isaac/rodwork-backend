@@ -24,6 +24,8 @@ use App\Http\Controllers\Provider\CoverageController;
 use App\Http\Controllers\Provider\LocationController;
 use App\Http\Controllers\Provider\OnboardingController;
 use App\Http\Controllers\Provider\PhotoUploadController;
+use App\Http\Controllers\Provider\PortfolioController;
+use App\Http\Controllers\Provider\ProfileController;
 use App\Http\Controllers\Provider\PromotionController;
 use App\Http\Controllers\Provider\ProviderReviewController;
 use App\Http\Controllers\ProviderPublicController;
@@ -87,6 +89,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/provider/upload-photo', [PhotoUploadController::class, 'store'])
         ->middleware('throttle:10,1');
     Route::delete('/provider/upload-photo/{type}', [PhotoUploadController::class, 'destroy'])
+        ->middleware('throttle:10,1');
+    Route::get('/provider/profile', [ProfileController::class, 'show'])
+        ->middleware('throttle:60,1');
+    Route::patch('/provider/profile', [ProfileController::class, 'update'])
+        ->middleware('throttle:30,1');
+    Route::post('/provider/portfolio', [PortfolioController::class, 'store'])
+        ->middleware('throttle:10,1');
+    Route::delete('/provider/portfolio/{index}', [PortfolioController::class, 'destroy'])
+        ->whereNumber('index')
         ->middleware('throttle:10,1');
 
     Route::post('/account/close', [AccountController::class, 'close'])
