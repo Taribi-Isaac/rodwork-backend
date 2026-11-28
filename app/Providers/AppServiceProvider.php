@@ -90,6 +90,10 @@ class AppServiceProvider extends ServiceProvider
             return app(PermissionService::class)->userHas($user, 'config.manage');
         });
 
+        Gate::define('moderation.review', function (User $user): bool {
+            return app(PermissionService::class)->userHas($user, 'moderation.review');
+        });
+
         RateLimiter::for('health', function (Request $request) {
             return Limit::perMinute(30)->by($request->ip());
         });

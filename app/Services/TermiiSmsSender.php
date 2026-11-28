@@ -17,6 +17,14 @@ class TermiiSmsSender implements SmsSender
 {
     public function send(string $phone, string $code): void
     {
+        $this->sendMessage(
+            $phone,
+            "Your Rodwork verification code is {$code}. It expires in 10 minutes.",
+        );
+    }
+
+    public function sendMessage(string $phone, string $message): void
+    {
         $apiKey = (string) config('termii.api_key');
         if ($apiKey === '') {
             throw new SmsDeliveryException(
@@ -26,7 +34,6 @@ class TermiiSmsSender implements SmsSender
         }
 
         $to = $this->normalizePhone($phone);
-        $message = "Your Rodwork verification code is {$code}. It expires in 10 minutes.";
 
         try {
             $response = Http::baseUrl((string) config('termii.base_url'))

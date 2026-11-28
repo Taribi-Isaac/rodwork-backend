@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminClosureController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminPlanController;
 use App\Http\Controllers\Admin\AdminProviderController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\Admin\AdminStaffController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\OtpController;
+use App\Http\Controllers\FcmTokenController;
 use App\Http\Controllers\CallController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DiscoveryController;
@@ -89,8 +91,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::post('/account/close', [AccountController::class, 'close'])
         ->middleware('throttle:5,1');
+    Route::post('/account/cancel-closure', [AccountController::class, 'cancelClosure'])
+        ->middleware('throttle:10,1');
     Route::get('/contacts/recent', [ContactController::class, 'recent'])
         ->middleware('throttle:60,1');
+    Route::post('/user/fcm-token', [FcmTokenController::class, 'store'])
+        ->middleware('throttle:30,1');
 
     Route::prefix('provider/onboarding')->group(function () {
         Route::post('/start', [OnboardingController::class, 'start']);
@@ -161,6 +167,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::prefix('admin/reports')->group(function () {
             Route::get('/', [AdminReportController::class, 'index']);
             Route::post('/{report}/resolve', [AdminReportController::class, 'resolve']);
+        });
+
+        Route::middleware('can:moderation.review')->prefix('admin/closures')->group(function () {
+            Route::get('/', [AdminClosureController::class, 'index']);
+            Route::post('/{user}/cancel', [AdminClosureController::class, 'cancel']);
+            Route::post('/{user}/force-close', [AdminClosureController::class, 'forceClose']);
         });
 
         Route::middleware('can:staff.manage')->group(function () {

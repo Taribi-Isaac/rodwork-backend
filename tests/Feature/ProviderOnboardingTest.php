@@ -126,30 +126,43 @@ class ProviderOnboardingTest extends TestCase
         $this->assertNotNull($user->providerProfile);
     }
 
-    public function test_transition_to_discoverable_requires_recovery_email_verified_and_inserts_eligibility(): void
+    public function test_transition_to_discoverable_from_details_sets_email_deadline_and_eligibility(): void
     {
         $auth = $this->registerUser('+2348020000003');
         $token = $auth['token'];
 
-        $this->advanceTo($token, 'recovery_email_verified', 'chi@example.com');
+        $this->advanceTo($token, 'details_submitted', 'chi@example.com');
 
         $before = EligibilityState::query()->count();
 
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'discoverable',
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('state', 'discoverable');
 
         $this->assertSame($before + 1, EligibilityState::query()->count());
         $row = EligibilityState::query()->latest('id')->first();
         $this->assertTrue($row->public_eligible);
         $this->assertTrue($row->discoverable);
-        $this->assertFalse($row->live_nearby);
-        $this->assertFalse($row->contact_eligible);
-        $this->assertFalse($row->call_authorized);
 
-        $profile = ProviderProfile::query()->first();
+        $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
         $this->assertTrue($profile->is_discoverable);
         $this->assertSame('discoverable', $profile->onboarding_state);
+        $this->assertNotNull($profile->recovery_email_required_by);
+        $this->assertTrue($profile->recovery_email_required_by->greaterThan(now()->addDays(6)));
+    }
+
+    public function test_discoverable_after_email_verified_skips_deadline(): void
+    {
+        $auth = $this->registerUser('+2348020000014');
+        $token = $auth['token'];
+        $this->advanceTo($token, 'recovery_email_verified', 'verified-first@example.com');
+
+        $this->withToken($token)->postJson('/api/provider/onboarding/step', [
+            'step' => 'discoverable',
+        ])->assertOk();
+
+        $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
+        $this->assertNull($profile->recovery_email_required_by);
     }
 
     public function test_non_owner_cannot_advance_another_users_provider_profile(): void
@@ -172,21 +185,43 @@ class ProviderOnboardingTest extends TestCase
         ])->assertStatus(403)->assertJsonPath('code', 'forbidden');
     }
 
-    public function test_discoverable_blocked_before_recovery_email_verified(): void
+    public function test_phone_verified_cannot_skip_directly_to_discoverable(): void
     {
         $auth = $this->registerUser('+2348020000006');
         $token = $auth['token'];
 
         $this->withToken($token)->postJson('/api/provider/onboarding/start')->assertOk();
         $this->withToken($token)->postJson('/api/provider/onboarding/step', ['step' => 'phone_verified'])->assertOk();
-        $this->withToken($token)->postJson('/api/provider/onboarding/step', [
-            'step' => 'details_submitted',
-            'payload' => ['display_name' => 'X', 'profile_type' => 'individual', 'is_mobile' => true],
-        ])->assertOk();
 
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'discoverable',
         ])->assertStatus(422)->assertJsonPath('code', 'illegal_transition');
+    }
+
+    public function test_post_discoverable_email_verify_clears_deadline(): void
+    {
+        $auth = $this->registerUser('+2348020000015');
+        $token = $auth['token'];
+        $this->advanceTo($token, 'details_submitted', 'post@example.com');
+
+        $this->withToken($token)->postJson('/api/provider/onboarding/step', [
+            'step' => 'discoverable',
+        ])->assertOk();
+
+        $email = 'post@example.com';
+        $this->withToken($token)->postJson('/api/provider/onboarding/recovery-email/request', [
+            'email' => $email,
+        ])->assertOk();
+        $this->withToken($token)->postJson('/api/provider/onboarding/recovery-email/verify', [
+            'token' => $this->mail->lastTokenFor($email),
+        ])->assertOk();
+        $this->withToken($token)->postJson('/api/provider/onboarding/step', [
+            'step' => 'recovery_email_verified',
+        ])->assertOk()->assertJsonPath('state', 'discoverable');
+
+        $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
+        $this->assertSame('discoverable', $profile->onboarding_state);
+        $this->assertNull($profile->recovery_email_required_by);
     }
 
     public function test_admin_suspend_requires_permission(): void

@@ -15,3 +15,11 @@ Schedule::command('rodwork:prune')
 Schedule::command('rodwork:expire-subscriptions')
     ->dailyAt('03:00')
     ->timezone('Africa/Lagos');
+
+Schedule::command('rodwork:remind-email-verification')
+    ->dailyAt('04:00')
+    ->timezone('Africa/Lagos');
+
+Schedule::command('rodwork:hard-close-accounts')
+    ->dailyAt('05:00')
+    ->timezone('Africa/Lagos');

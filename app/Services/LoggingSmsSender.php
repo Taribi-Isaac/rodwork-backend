@@ -17,4 +17,12 @@ class LoggingSmsSender implements SmsSender
             'code' => $code,
         ]);
     }
+
+    public function sendMessage(string $phone, string $message): void
+    {
+        Log::info('Transactional SMS (dev stub)', [
+            'phone' => $phone,
+            'message' => $message,
+        ]);
+    }
 }

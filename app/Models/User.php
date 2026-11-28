@@ -36,6 +36,7 @@ class User extends Authenticatable
     {
         return [
             'recovery_email_verified_at' => 'datetime',
+            'closure_requested_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

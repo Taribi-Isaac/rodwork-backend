@@ -176,6 +176,7 @@ class OtpService
                 $isNewUser = true;
             }
 
+            // Decision 2A: pending_closure may still log in to cancel.
             if (in_array($user->account_status, ['suspended', 'closed'], true)) {
                 throw new ApiException(
                     'account_'.$user->account_status,
@@ -207,7 +208,7 @@ class OtpService
                 $this->sendWelcomeIfPossible($user);
             }
 
-            return [
+            $payload = [
                 'token' => $newToken,
                 'user' => [
                     'id' => $user->id,
@@ -215,6 +216,16 @@ class OtpService
                     'account_status' => $user->account_status,
                 ],
             ];
+
+            if ($user->account_status === 'pending_closure') {
+                $payload['pending_closure'] = true;
+                $payload['closure_expires_at'] = optional($user->closure_requested_at)
+                    ?->copy()
+                    ->addDays(AccountClosureService::GRACE_DAYS)
+                    ->toIso8601String();
+            }
+
+            return $payload;
         });
     }
 

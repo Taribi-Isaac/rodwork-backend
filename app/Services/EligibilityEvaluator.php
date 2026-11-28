@@ -37,11 +37,13 @@ class EligibilityEvaluator
         if ($ctx->accountStatus !== 'active') {
             $publicReason = $ctx->accountStatus === 'suspended'
                 ? 'account_suspended'
-                : ($ctx->accountStatus === 'closed' ? 'account_closed' : 'account_inactive');
-        } elseif (! in_array($ctx->onboardingState, [
-            'recovery_email_verified',
-            'discoverable',
-        ], true)) {
+                : ($ctx->accountStatus === 'closed'
+                    ? 'account_closed'
+                    : ($ctx->accountStatus === 'pending_closure'
+                        ? 'account_pending_closure'
+                        : 'account_inactive'));
+        } elseif ($ctx->onboardingState !== 'discoverable') {
+            // Decision 1B: only discoverable counts as public_eligible.
             $publicReason = 'onboarding_incomplete';
         } else {
             $publicEligible = true;

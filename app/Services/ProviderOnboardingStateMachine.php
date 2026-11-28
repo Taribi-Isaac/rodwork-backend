@@ -89,6 +89,7 @@ class ProviderOnboardingStateMachine
                 'is_discoverable' => (bool) $profile->is_discoverable,
                 'is_premium' => $profile->isPremiumActive(),
                 'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
+                'recovery_email_required_by' => optional($profile->recovery_email_required_by)?->toIso8601String(),
                 'profile_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->profile_photo_path),
                 'business_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->business_photo_path),
             ],
@@ -222,11 +223,18 @@ class ProviderOnboardingStateMachine
     {
         return DB::transaction(function () use ($profile, $actor) {
             $profile = $this->lock($profile);
-            $this->assertTransition(
-                $profile,
+
+            // Decision 1B: verify before go-live OR after discoverable.
+            if (! in_array($profile->onboarding_state, [
                 ProviderProfile::STATE_DETAILS_SUBMITTED,
-                ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
-            );
+                ProviderProfile::STATE_DISCOVERABLE,
+            ], true)) {
+                throw new ApiException(
+                    'illegal_transition',
+                    "Cannot move to recovery_email_verified from {$profile->onboarding_state}.",
+                    422,
+                );
+            }
 
             $actor->refresh();
 
@@ -238,18 +246,50 @@ class ProviderOnboardingStateMachine
                 );
             }
 
-            return $this->applyTransition(
-                $profile,
-                $actor,
-                ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
-                'provider.recovery_email_verified',
-                'recovery_email_token_consumed',
+            $from = $profile->onboarding_state;
+
+            // Verifying after go-live keeps discoverable state; only clears the deadline.
+            if ($from === ProviderProfile::STATE_DISCOVERABLE) {
+                $profile->forceFill([
+                    'recovery_email_required_by' => null,
+                ])->save();
+
+                $this->auditLogger->write(
+                    actorUserId: $actor->id,
+                    action: 'provider.recovery_email_verified',
+                    targetType: $profile,
+                    targetId: $profile->id,
+                    reason: 'recovery_email_token_consumed_post_discoverable',
+                    metadata: ['from' => $from, 'to' => ProviderProfile::STATE_DISCOVERABLE],
+                );
+
+                return $this->snapshot($profile->refresh());
+            }
+
+            $profile->forceFill([
+                'onboarding_state' => ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
+                'recovery_email_required_by' => null,
+            ])->save();
+
+            $this->auditLogger->write(
+                actorUserId: $actor->id,
+                action: 'provider.recovery_email_verified',
+                targetType: $profile,
+                targetId: $profile->id,
+                reason: 'recovery_email_token_consumed',
+                metadata: [
+                    'from' => $from,
+                    'to' => ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
+                ],
             );
+
+            return $this->snapshot($profile->refresh());
         });
     }
 
     /**
      * Explicit discoverability gate — also inserts eligibility_states log row.
+     * Decision 1B: accept details_submitted OR recovery_email_verified.
      *
      * @return array{state: string, next: list<array{step: string, label: string}>}
      */
@@ -257,15 +297,28 @@ class ProviderOnboardingStateMachine
     {
         return DB::transaction(function () use ($profile, $actor) {
             $profile = $this->lock($profile);
-            $this->assertTransition(
-                $profile,
+
+            if (! in_array($profile->onboarding_state, [
+                ProviderProfile::STATE_DETAILS_SUBMITTED,
                 ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
-                ProviderProfile::STATE_DISCOVERABLE,
-            );
+            ], true)) {
+                throw new ApiException(
+                    'illegal_transition',
+                    "Cannot move to discoverable from {$profile->onboarding_state}.",
+                    422,
+                );
+            }
+
+            $from = $profile->onboarding_state;
+            $actor->refresh();
+            $emailVerified = $this->recoveryEmailService->hasConsumedToken($actor);
 
             $profile->forceFill([
                 'onboarding_state' => ProviderProfile::STATE_DISCOVERABLE,
                 'is_discoverable' => true,
+                'recovery_email_required_by' => $emailVerified
+                    ? null
+                    : now()->addDays(7),
             ])->save();
 
             EligibilityState::query()->create([
@@ -288,8 +341,9 @@ class ProviderOnboardingStateMachine
                 targetId: $profile->id,
                 reason: 'markDiscoverable',
                 metadata: [
-                    'from' => ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
+                    'from' => $from,
                     'to' => ProviderProfile::STATE_DISCOVERABLE,
+                    'recovery_email_required_by' => optional($profile->recovery_email_required_by)?->toIso8601String(),
                 ],
             );
 
@@ -378,9 +432,13 @@ class ProviderOnboardingStateMachine
         $forward = match ($state) {
             ProviderProfile::STATE_REGISTERED => ['phone_verified'],
             ProviderProfile::STATE_PHONE_VERIFIED => ['details_submitted'],
-            ProviderProfile::STATE_DETAILS_SUBMITTED => ['recovery_email_verified'],
+            // Decision 1B: go live immediately, or verify email first.
+            ProviderProfile::STATE_DETAILS_SUBMITTED => ['discoverable', 'recovery_email_verified'],
             ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED => ['discoverable'],
-            ProviderProfile::STATE_DISCOVERABLE => [],
+            // Post-launch email verification keeps state discoverable (handled in transition).
+            ProviderProfile::STATE_DISCOVERABLE => $profile->recovery_email_required_by !== null
+                ? ['recovery_email_verified']
+                : [],
             ProviderProfile::STATE_SUSPENDED, ProviderProfile::STATE_CLOSED => ['reinstate'],
             default => [],
         };

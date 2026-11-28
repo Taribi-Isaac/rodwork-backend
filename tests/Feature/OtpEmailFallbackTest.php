@@ -31,6 +31,11 @@ class OtpEmailFallbackTest extends TestCase
             {
                 throw new SmsDeliveryException('boom', 'sms_network_error');
             }
+
+            public function sendMessage(string $phone, string $message): void
+            {
+                throw new SmsDeliveryException('boom', 'sms_network_error');
+            }
         });
 
         User::factory()->create([

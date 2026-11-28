@@ -30,6 +30,7 @@ class AdminDashboardController extends Controller
 
         $pendingReports = Report::query()->where('status', 'pending')->count();
         $totalReviews = Review::query()->count();
+        $pendingClosures = User::query()->where('account_status', 'pending_closure')->count();
 
         return response()->json([
             'total_customers' => $totalCustomers,
@@ -37,6 +38,7 @@ class AdminDashboardController extends Controller
             'active_providers' => $activeProviders,
             'pending_reports' => $pendingReports,
             'total_reviews' => $totalReviews,
+            'pending_closures' => $pendingClosures,
         ]);
     }
 }
