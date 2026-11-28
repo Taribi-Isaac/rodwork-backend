@@ -84,6 +84,41 @@ class ProviderCoverageTest extends TestCase
         $this->assertSame(1, ProviderCoverageArea::query()->count());
     }
 
+    public function test_radius_coverage_saves_and_upserts_without_duplicates(): void
+    {
+        [$user] = $this->providerReady('+2348040000005');
+        Sanctum::actingAs($user);
+
+        $first = $this->postJson('/api/provider/coverage', [
+            'area_type' => 'radius',
+            'centroid_lat' => 4.8156,
+            'centroid_lng' => 7.0498,
+            'radius_meters' => 5000,
+        ])->assertCreated()
+            ->assertJsonPath('coverage.area_type', 'radius')
+            ->assertJsonPath('coverage.radius_meters', 5000)
+            ->assertJsonPath('coverage.is_active', true)
+            ->json('coverage.id');
+
+        $second = $this->postJson('/api/provider/coverage', [
+            'area_type' => 'radius',
+            'centroid_lat' => 4.82,
+            'centroid_lng' => 7.05,
+            'radius_meters' => 10000,
+        ])->assertSuccessful()
+            ->assertJsonPath('coverage.id', $first)
+            ->assertJsonPath('coverage.radius_meters', 10000)
+            ->json('coverage.id');
+
+        $this->assertSame($first, $second);
+        $this->assertSame(1, ProviderCoverageArea::query()->where('is_active', true)->count());
+        $this->assertDatabaseHas('provider_coverage_areas', [
+            'id' => $first,
+            'radius_meters' => 10000,
+            'is_active' => 1,
+        ]);
+    }
+
     /**
      * @return array{0: User, 1: ProviderProfile}
      */

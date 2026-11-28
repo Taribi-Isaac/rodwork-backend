@@ -17,7 +17,19 @@ class VerifyRecoveryEmailRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string', 'min:32', 'max:128'],
+            'token' => ['required', 'string', 'size:6', 'regex:/^\d{6}$/'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'token.required' => 'Enter the 6-digit code from your email.',
+            'token.size' => 'Enter the 6-digit code from your email.',
+            'token.regex' => 'Enter the 6-digit code from your email.',
         ];
     }
 }

@@ -76,6 +76,15 @@ class ProviderPhotoService
         $path = $profile->{$column};
         $disk = Storage::disk('public');
 
+        // Profile photo may not return to null after the first successful upload.
+        if ($type === self::TYPE_PROFILE && filled($path)) {
+            throw new ApiException(
+                'profile_photo_required',
+                'Profile photo cannot be removed after it has been uploaded. Upload a new photo to replace it.',
+                422,
+            );
+        }
+
         if (is_string($path) && $path !== '' && $disk->exists($path)) {
             $disk->delete($path);
         }

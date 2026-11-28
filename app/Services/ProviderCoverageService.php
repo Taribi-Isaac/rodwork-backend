@@ -8,6 +8,7 @@ use App\Models\ProviderProfile;
 use App\Models\User;
 use App\Support\GeoMath;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class ProviderCoverageService
 {
@@ -23,10 +24,51 @@ class ProviderCoverageService
         $normalized = $this->normalizeAndValidate($data);
 
         return DB::transaction(function () use ($actor, $provider, $normalized) {
+            // Upsert active radius so concurrent GET→POST races cannot create duplicates.
+            if ($normalized['area_type'] === 'radius') {
+                $existing = ProviderCoverageArea::query()
+                    ->where('provider_id', $provider->id)
+                    ->where('area_type', 'radius')
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing !== null) {
+                    $existing->forceFill($normalized)->save();
+                    Log::info('Provider coverage radius upserted', [
+                        'provider_id' => $provider->id,
+                        'coverage_id' => $existing->id,
+                        'radius_meters' => $existing->radius_meters,
+                        'centroid_lat' => $existing->centroid_lat,
+                        'centroid_lng' => $existing->centroid_lng,
+                    ]);
+
+                    $this->auditLogger->write(
+                        actorUserId: $actor->id,
+                        action: 'coverage.updated',
+                        targetType: $existing,
+                        targetId: $existing->id,
+                        reason: 'upsert_create',
+                        metadata: ['provider_id' => $provider->id, 'area_type' => $existing->area_type],
+                    );
+
+                    return $existing->refresh();
+                }
+            }
+
             $area = ProviderCoverageArea::query()->create([
                 ...$normalized,
                 'provider_id' => $provider->id,
                 'is_active' => true,
+            ]);
+
+            Log::info('Provider coverage created', [
+                'provider_id' => $provider->id,
+                'coverage_id' => $area->id,
+                'area_type' => $area->area_type,
+                'radius_meters' => $area->radius_meters,
+                'centroid_lat' => $area->centroid_lat,
+                'centroid_lng' => $area->centroid_lng,
             ]);
 
             $this->auditLogger->write(

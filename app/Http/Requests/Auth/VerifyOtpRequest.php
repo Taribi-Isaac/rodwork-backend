@@ -21,4 +21,17 @@ class VerifyOtpRequest extends FormRequest
             'code' => ['required', 'string', 'size:6', 'regex:/^\d{6}$/'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'phone.required' => 'Enter your phone number.',
+            'code.required' => 'Enter the 6-digit code we sent you.',
+            'code.size' => 'Enter the 6-digit code we sent you.',
+            'code.regex' => 'Enter the 6-digit code we sent you.',
+        ];
+    }
 }

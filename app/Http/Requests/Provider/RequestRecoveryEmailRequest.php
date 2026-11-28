@@ -20,4 +20,15 @@ class RequestRecoveryEmailRequest extends FormRequest
             'email' => ['required', 'email', 'max:255'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'email.required' => 'Enter your recovery email address.',
+            'email.email' => 'Enter a valid email address.',
+        ];
+    }
 }

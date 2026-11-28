@@ -10,7 +10,13 @@ class DeletePhotoRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        $user = $this->user();
+        if ($user === null) {
+            return false;
+        }
+
+        // Soft-delete of photos is admin-only and requires ?force=true.
+        return $this->boolean('force') && $user->can('admin-access');
     }
 
     /**
@@ -23,6 +29,18 @@ class DeletePhotoRequest extends FormRequest
                 ProviderPhotoService::TYPE_PROFILE,
                 ProviderPhotoService::TYPE_BUSINESS,
             ])],
+            'force' => ['required', 'accepted'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'force.required' => 'Photo deletion requires force=true.',
+            'force.accepted' => 'Photo deletion requires force=true.',
         ];
     }
 
@@ -30,6 +48,7 @@ class DeletePhotoRequest extends FormRequest
     {
         $this->merge([
             'type' => $this->route('type'),
+            'force' => $this->query('force', $this->input('force')),
         ]);
     }
 }

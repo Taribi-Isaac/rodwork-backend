@@ -24,6 +24,10 @@ class ApiExceptionRenderer
             return null;
         }
 
+        if ($e instanceof PaymentServiceException) {
+            return $e->render();
+        }
+
         if ($e instanceof ApiException) {
             return $e->render();
         }
@@ -47,10 +51,15 @@ class ApiExceptionRenderer
         }
 
         if ($e instanceof ValidationException) {
+            $first = collect($e->errors())->flatten()->first();
+            $message = is_string($first) && $first !== ''
+                ? $first
+                : ($e->getMessage() ?: 'The given data was invalid.');
+
             return self::envelope(
                 status: 'error',
                 code: 'validation_failed',
-                message: $e->getMessage() ?: 'The given data was invalid.',
+                message: $message,
                 httpStatus: 422,
             );
         }

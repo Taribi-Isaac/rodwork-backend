@@ -32,4 +32,19 @@ class UploadPhotoRequest extends FormRequest
             ],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'photo.max' => 'Photo must be 2MB or smaller.',
+            'photo.mimes' => 'Please upload a JPG or PNG image.',
+            'photo.mimetypes' => 'Please upload a JPG or PNG image.',
+            'photo.required' => 'Please choose a photo to upload.',
+            'type.required' => 'Please choose a photo type.',
+            'type.in' => 'Photo type must be profile or business.',
+        ];
+    }
 }

@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Exceptions\PaymentServiceException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Thin Paystack REST client.
@@ -47,40 +49,53 @@ class PaystackService
         string $callbackUrl,
         array $metadata = [],
     ): array {
-        $response = Http::withToken($this->secretKey())
-            ->acceptJson()
-            ->post(self::BASE_URL.'/transaction/initialize', [
-                'email' => $email,
-                'amount' => $amountKobo,
-                'reference' => $reference,
-                'currency' => 'NGN',
-                'callback_url' => $callbackUrl,
-                'metadata' => $metadata,
-            ]);
+        try {
+            $response = Http::withToken($this->secretKey())
+                ->acceptJson()
+                ->post(self::BASE_URL.'/transaction/initialize', [
+                    'email' => $email,
+                    'amount' => $amountKobo,
+                    'reference' => $reference,
+                    'currency' => 'NGN',
+                    'callback_url' => $callbackUrl,
+                    'metadata' => $metadata,
+                ]);
 
-        if (! $response->successful() || ! ($response->json('status') === true)) {
+            if (! $response->successful() || ! ($response->json('status') === true)) {
+                $raw = (string) ($response->json('message') ?? $response->body());
+                Log::warning('Paystack initialize failed', [
+                    'status' => $response->status(),
+                    'message' => $raw,
+                    'body' => $response->json(),
+                ]);
+
+                throw new PaymentServiceException;
+            }
+
+            $data = $response->json('data');
+            if (! is_array($data)) {
+                Log::warning('Paystack initialize failed', [
+                    'message' => 'Invalid Paystack response.',
+                    'body' => $response->json(),
+                ]);
+
+                throw new PaymentServiceException;
+            }
+
+            return [
+                'authorization_url' => (string) ($data['authorization_url'] ?? ''),
+                'access_code' => (string) ($data['access_code'] ?? ''),
+                'reference' => (string) ($data['reference'] ?? $reference),
+            ];
+        } catch (PaymentServiceException $e) {
+            throw $e;
+        } catch (Throwable $e) {
             Log::warning('Paystack initialize failed', [
-                'status' => $response->status(),
-                'body' => $response->json(),
+                'message' => $e->getMessage(),
             ]);
 
-            throw new ApiException(
-                'paystack_initialize_failed',
-                (string) ($response->json('message') ?? 'Could not start payment.'),
-                502,
-            );
+            throw new PaymentServiceException;
         }
-
-        $data = $response->json('data');
-        if (! is_array($data)) {
-            throw new ApiException('paystack_initialize_failed', 'Invalid Paystack response.', 502);
-        }
-
-        return [
-            'authorization_url' => (string) ($data['authorization_url'] ?? ''),
-            'access_code' => (string) ($data['access_code'] ?? ''),
-            'reference' => (string) ($data['reference'] ?? $reference),
-        ];
     }
 
     /**
@@ -88,36 +103,51 @@ class PaystackService
      */
     public function verify(string $reference): array
     {
-        $response = Http::withToken($this->secretKey())
-            ->acceptJson()
-            ->get(self::BASE_URL.'/transaction/verify/'.rawurlencode($reference));
+        try {
+            $response = Http::withToken($this->secretKey())
+                ->acceptJson()
+                ->get(self::BASE_URL.'/transaction/verify/'.rawurlencode($reference));
 
-        if (! $response->successful() || ! ($response->json('status') === true)) {
+            if (! $response->successful() || ! ($response->json('status') === true)) {
+                $raw = (string) ($response->json('message') ?? $response->body());
+                Log::warning('Paystack verify failed', [
+                    'reference' => $reference,
+                    'status' => $response->status(),
+                    'message' => $raw,
+                    'body' => $response->json(),
+                ]);
+
+                throw new PaymentServiceException;
+            }
+
+            $data = $response->json('data');
+            if (! is_array($data)) {
+                Log::warning('Paystack verify failed', [
+                    'reference' => $reference,
+                    'message' => 'Invalid Paystack verify response.',
+                    'body' => $response->json(),
+                ]);
+
+                throw new PaymentServiceException;
+            }
+
+            return [
+                'status' => (string) ($data['status'] ?? ''),
+                'amount' => isset($data['amount']) ? (int) $data['amount'] : null,
+                'currency' => isset($data['currency']) ? (string) $data['currency'] : null,
+                'reference' => isset($data['reference']) ? (string) $data['reference'] : $reference,
+                'raw' => $data,
+            ];
+        } catch (PaymentServiceException $e) {
+            throw $e;
+        } catch (Throwable $e) {
             Log::warning('Paystack verify failed', [
                 'reference' => $reference,
-                'status' => $response->status(),
-                'body' => $response->json(),
+                'message' => $e->getMessage(),
             ]);
 
-            throw new ApiException(
-                'paystack_verify_failed',
-                (string) ($response->json('message') ?? 'Could not verify payment.'),
-                502,
-            );
+            throw new PaymentServiceException;
         }
-
-        $data = $response->json('data');
-        if (! is_array($data)) {
-            throw new ApiException('paystack_verify_failed', 'Invalid Paystack verify response.', 502);
-        }
-
-        return [
-            'status' => (string) ($data['status'] ?? ''),
-            'amount' => isset($data['amount']) ? (int) $data['amount'] : null,
-            'currency' => isset($data['currency']) ? (string) $data['currency'] : null,
-            'reference' => isset($data['reference']) ? (string) $data['reference'] : $reference,
-            'raw' => $data,
-        ];
     }
 
     public function signatureIsValid(string $rawBody, ?string $signatureHeader): bool

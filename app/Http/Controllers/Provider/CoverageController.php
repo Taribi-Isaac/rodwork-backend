@@ -12,6 +12,7 @@ use App\Models\ProviderCoverageArea;
 use App\Models\ProviderProfile;
 use App\Services\ProviderCoverageService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 
 class CoverageController extends Controller
 {
@@ -37,10 +38,22 @@ class CoverageController extends Controller
 
     public function store(StoreCoverageRequest $request): JsonResponse
     {
+        Log::info('Coverage store request payload', [
+            'user_id' => $request->user()?->id,
+            'payload' => $request->all(),
+        ]);
+
         $provider = $this->ownProvider($request->user()->id);
         $this->authorize('create', [ProviderCoverageArea::class, $provider]);
 
         $area = $this->coverage->create($request->user(), $provider, $request->validated());
+
+        Log::info('Coverage store succeeded', [
+            'user_id' => $request->user()?->id,
+            'coverage_id' => $area->id,
+            'area_type' => $area->area_type,
+            'is_active' => $area->is_active,
+        ]);
 
         return response()->json(['coverage' => $area], 201);
     }

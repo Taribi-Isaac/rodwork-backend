@@ -116,7 +116,7 @@ class ProviderPhotoUploadTest extends TestCase
         $this->assertStringNotContainsString("\xFF\xE1", $bytes);
     }
 
-    public function test_delete_removes_file_and_nulls_column(): void
+    public function test_provider_cannot_delete_photo_without_admin_force(): void
     {
         [$user, $profile] = $this->providerUser();
         Sanctum::actingAs($user);
@@ -126,16 +126,69 @@ class ProviderPhotoUploadTest extends TestCase
             'photo' => $this->jpegFixture(),
         ], ['Accept' => 'application/json'])->assertOk();
 
-        $path = $profile->fresh()->business_photo_path;
-        $this->assertNotNull($path);
-        Storage::disk('public')->assertExists($path);
-
         $this->deleteJson('/api/provider/upload-photo/business')
-            ->assertOk()
-            ->assertJsonPath('success', true);
+            ->assertStatus(403);
 
-        $this->assertNull($profile->fresh()->business_photo_path);
-        Storage::disk('public')->assertMissing($path);
+        $this->assertNotNull($profile->fresh()->business_photo_path);
+    }
+
+    public function test_profile_photo_cannot_be_nulled_after_upload(): void
+    {
+        [$user, $profile] = $this->providerUser();
+        Sanctum::actingAs($user);
+
+        $this->post('/api/provider/upload-photo', [
+            'type' => 'profile',
+            'photo' => $this->jpegFixture(),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $this->assertNotNull($profile->fresh()->profile_photo_path);
+
+        $this->deleteJson('/api/provider/upload-photo/profile?force=true')
+            ->assertStatus(403);
+
+        $this->assertNotNull($profile->fresh()->profile_photo_path);
+    }
+
+    public function test_upload_replaces_existing_profile_photo(): void
+    {
+        [$user, $profile] = $this->providerUser();
+        Sanctum::actingAs($user);
+
+        $this->post('/api/provider/upload-photo', [
+            'type' => 'profile',
+            'photo' => $this->jpegFixture(),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $first = $profile->fresh()->profile_photo_path;
+        $this->assertNotNull($first);
+        Storage::disk('public')->assertExists($first);
+
+        $this->post('/api/provider/upload-photo', [
+            'type' => 'profile',
+            'photo' => $this->jpegFixture(500, 500),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $second = $profile->fresh()->profile_photo_path;
+        $this->assertNotNull($second);
+        $this->assertNotSame($first, $second);
+        Storage::disk('public')->assertExists($second);
+        Storage::disk('public')->assertMissing($first);
+    }
+
+    public function test_oversize_photo_returns_human_message(): void
+    {
+        [$user] = $this->providerUser();
+        Sanctum::actingAs($user);
+
+        $big = UploadedFile::fake()->image('big.jpg')->size(2049);
+
+        $this->post('/api/provider/upload-photo', [
+            'type' => 'profile',
+            'photo' => $big,
+        ], ['Accept' => 'application/json'])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Photo must be 2MB or smaller.');
     }
 
     /**

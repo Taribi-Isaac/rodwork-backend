@@ -13,6 +13,7 @@ class RecoveryEmailChallenge extends Model
         'user_id',
         'email',
         'token_hash',
+        'attempts',
         'expires_at',
         'consumed_at',
         'created_at',
@@ -21,6 +22,7 @@ class RecoveryEmailChallenge extends Model
     protected function casts(): array
     {
         return [
+            'attempts' => 'integer',
             'expires_at' => 'datetime',
             'consumed_at' => 'datetime',
             'created_at' => 'datetime',

@@ -23,4 +23,17 @@ class PostLocationRequest extends FormRequest
             'captured_at' => ['sometimes', 'nullable', 'date'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'lat.required' => 'Your location is required.',
+            'lng.required' => 'Your location is required.',
+            'lat.between' => 'That location looks invalid.',
+            'lng.between' => 'That location looks invalid.',
+        ];
+    }
 }

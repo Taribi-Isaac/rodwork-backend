@@ -20,4 +20,15 @@ class RequestOtpRequest extends FormRequest
             'phone' => ['required', 'string', 'max:32'],
         ];
     }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'phone.required' => 'Enter your phone number.',
+            'phone.max' => 'That phone number looks too long.',
+        ];
+    }
 }
