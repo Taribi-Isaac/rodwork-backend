@@ -23,3 +23,7 @@ Schedule::command('rodwork:remind-email-verification')
 Schedule::command('rodwork:hard-close-accounts')
     ->dailyAt('05:00')
     ->timezone('Africa/Lagos');
+
+Schedule::command('rodwork:remind-availability')
+    ->hourly()
+    ->timezone('Africa/Lagos');

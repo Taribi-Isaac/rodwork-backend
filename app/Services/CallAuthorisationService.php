@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\ApiException;
+use App\Jobs\SendPushNotificationJob;
 use App\Models\CallAuthorisationAttempt;
 use App\Models\ContactReference;
 use App\Models\ProviderCoverageArea;
@@ -12,7 +13,9 @@ use App\Services\Eligibility\EligibilityResult;
 use App\Services\Eligibility\ProviderContext;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Call authorisation. Customer location is authoritative for /authorize;
@@ -207,6 +210,31 @@ class CallAuthorisationService
                 reason: 'allow',
                 metadata: ['provider_id' => $provider->id],
             );
+
+            $providerUserId = (int) $provider->user_id;
+            $providerIdForPush = (int) $provider->id;
+            $customerIdForPush = (int) $customer->id;
+
+            // Fire-and-forget after commit — never blocks /authorize, never carries PII.
+            DB::afterCommit(function () use ($providerUserId, $providerIdForPush, $customerIdForPush) {
+                try {
+                    SendPushNotificationJob::dispatch(
+                        $providerUserId,
+                        'Incoming call',
+                        'A customer is calling you now.',
+                        [
+                            'type' => 'incoming_call',
+                            'provider_id' => $providerIdForPush,
+                            'customer_id' => $customerIdForPush,
+                        ],
+                    );
+                } catch (Throwable $e) {
+                    Log::warning('Failed to queue incoming-call push', [
+                        'provider_user_id' => $providerUserId,
+                        'message' => $e->getMessage(),
+                    ]);
+                }
+            });
 
             return $response;
         });
