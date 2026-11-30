@@ -3,6 +3,10 @@
 .env
 .env.backup
 .env.production
+.env.staging
+!.env.example
+!.env.staging.example
+!.env.production.example
 .phpactor.json
 .phpunit.result.cache
 /.codex
@@ -19,6 +23,9 @@
 /public/hot
 /public/storage
 /storage/*.key
+/storage/firebase-credentials.json
+firebase-credentials.json
+*-firebase-adminsdk-*.json
 /storage/pail
 /vendor
 _ide_helper.php
