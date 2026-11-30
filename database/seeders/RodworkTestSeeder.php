@@ -30,6 +30,7 @@ class RodworkTestSeeder extends Seeder
             ['slug' => 'mechanic', 'name' => 'Mechanic', 'synonyms' => ['auto mechanic', 'car repair', 'car doctor', 'motor mechanic']],
             ['slug' => 'cleaner', 'name' => 'Cleaner', 'synonyms' => ['cleaning', 'house cleaning', 'house help']],
             ['slug' => 'ac-technician', 'name' => 'AC Technician', 'synonyms' => ['air conditioning', 'ac repair']],
+            ['slug' => 'solar-installer', 'name' => 'Solar Installer', 'synonyms' => ['solar', 'solar panel', 'inverter']],
         ];
 
         $categoryIds = [];
@@ -54,65 +55,76 @@ class RodworkTestSeeder extends Seeder
             }
         }
 
-        // Realistic Lagos coverage for varied distance UI. service_category_id
-        // NULL = all services so /calls/authorize (no category) can match.
+        // Specific category IDs — not null "all services".
         $this->seedProvider(
             phone: '+2348011111001',
             name: 'Lagos Sparks Electric',
-            categoryId: $categoryIds['electrician'],
-            coverage: [
+            categoryIds: [$categoryIds['electrician']],
+            coverageBase: [
                 'area_type' => 'radius',
                 'centroid_lat' => 6.4541,
                 'centroid_lng' => 3.3947,
                 'radius_meters' => 15000,
-                'service_category_id' => null,
             ],
             isMobile: true,
         );
 
-        // Ikeja workshop (fixed).
         $this->seedProvider(
             phone: '+2348011111002',
             name: 'Ikeja Pipes Plumbing',
-            categoryId: $categoryIds['plumber'],
-            coverage: [
+            categoryIds: [$categoryIds['plumber']],
+            coverageBase: [
                 'area_type' => 'radius',
                 'centroid_lat' => 6.6018,
                 'centroid_lng' => 3.3515,
                 'radius_meters' => 10000,
-                'service_category_id' => null,
             ],
             isMobile: false,
         );
 
-        // Yaba fixed workshop (named_area + radius for lat/lng discovery).
         $this->seedProvider(
             phone: '+2348011111003',
             name: 'Yaba Auto Workshop',
-            categoryId: $categoryIds['mechanic'],
-            coverage: [
+            categoryIds: [$categoryIds['mechanic']],
+            coverageBase: [
                 'area_type' => 'radius',
                 'centroid_lat' => 6.5095,
                 'centroid_lng' => 3.3711,
                 'radius_meters' => 5000,
                 'named_area' => 'Yaba',
-                'service_category_id' => null,
             ],
             isMobile: false,
             profileType: 'business',
         );
 
-        $this->command?->info('RodworkTestSeeder: 5 categories + 3 Lagos providers ready (Island / Ikeja / Yaba).');
+        // Multi-service fixture for discovery/UAT.
+        $this->seedProvider(
+            phone: '+2348011111004',
+            name: 'Solar & Electric Pro',
+            categoryIds: [$categoryIds['electrician'], $categoryIds['solar-installer']],
+            coverageBase: [
+                'area_type' => 'radius',
+                'centroid_lat' => 6.5244,
+                'centroid_lng' => 3.3792,
+                'radius_meters' => 12000,
+            ],
+            isMobile: true,
+        );
+
+        $this->command?->info(
+            'RodworkTestSeeder: 6 categories + 4 Lagos providers ready (incl. multi-service Solar & Electric Pro).',
+        );
     }
 
     /**
-     * @param  array<string, mixed>  $coverage
+     * @param  list<int>  $categoryIds
+     * @param  array<string, mixed>  $coverageBase
      */
     private function seedProvider(
         string $phone,
         string $name,
-        int $categoryId,
-        array $coverage,
+        array $categoryIds,
+        array $coverageBase,
         bool $isMobile,
         string $profileType = 'individual',
     ): void {
@@ -122,7 +134,6 @@ class RodworkTestSeeder extends Seeder
                 'account_status' => 'active',
             ],
         );
-        // Force active even if the row already existed with another status.
         $user->forceFill(['account_status' => 'active'])->save();
 
         $provider = ProviderProfile::query()->updateOrCreate(
@@ -156,17 +167,18 @@ class RodworkTestSeeder extends Seeder
             'unavailable_reason' => null,
         ]);
 
-        // Replace coverage so area_type / centroid changes from prior seeds apply.
         ProviderCoverageArea::query()->where('provider_id', $provider->id)->delete();
-        ProviderCoverageArea::query()->create(array_merge([
-            'provider_id' => $provider->id,
-            'service_category_id' => $categoryId,
-            'is_active' => true,
-            'centroid_lat' => null,
-            'centroid_lng' => null,
-            'radius_meters' => null,
-            'polygon_json' => null,
-            'named_area' => null,
-        ], $coverage));
+        foreach ($categoryIds as $categoryId) {
+            ProviderCoverageArea::query()->create(array_merge([
+                'provider_id' => $provider->id,
+                'service_category_id' => $categoryId,
+                'is_active' => true,
+                'centroid_lat' => null,
+                'centroid_lng' => null,
+                'radius_meters' => null,
+                'polygon_json' => null,
+                'named_area' => null,
+            ], $coverageBase));
+        }
     }
 }

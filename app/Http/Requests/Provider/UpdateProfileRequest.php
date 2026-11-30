@@ -33,6 +33,8 @@ class UpdateProfileRequest extends FormRequest
             ],
             'recovery_email' => ['nullable', 'email', 'max:255'],
             'bio' => ['nullable', 'string', 'max:200'],
+            'service_category_ids' => ['sometimes', 'array', 'min:1', 'max:5'],
+            'service_category_ids.*' => ['integer', 'distinct', 'exists:service_categories,id'],
         ];
     }
 
@@ -48,6 +50,9 @@ class UpdateProfileRequest extends FormRequest
             'business_name.required' => 'Business name is required for business profiles.',
             'recovery_email.email' => 'Enter a valid email address.',
             'bio.max' => 'Bio must be 200 characters or fewer.',
+            'service_category_ids.min' => 'Select at least one service you offer.',
+            'service_category_ids.max' => 'You can offer at most 5 services.',
+            'service_category_ids.*.exists' => 'One or more selected services are invalid.',
         ];
     }
 }

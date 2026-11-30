@@ -25,11 +25,52 @@ class ProviderCoverageService
 
         return DB::transaction(function () use ($actor, $provider, $normalized) {
             // Upsert active radius so concurrent GET→POST races cannot create duplicates.
-            if ($normalized['area_type'] === 'radius') {
+            // Multi-service: apply the same radius/centroid to every specific-service row.
+            if ($normalized['area_type'] === 'radius'
+                && ! array_key_exists('service_category_id', $normalized)
+            ) {
+                $specific = ProviderCoverageArea::query()
+                    ->where('provider_id', $provider->id)
+                    ->where('area_type', 'radius')
+                    ->where('is_active', true)
+                    ->whereNotNull('service_category_id')
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($specific->isNotEmpty()) {
+                    foreach ($specific as $row) {
+                        $row->forceFill([
+                            'centroid_lat' => $normalized['centroid_lat'],
+                            'centroid_lng' => $normalized['centroid_lng'],
+                            'radius_meters' => $normalized['radius_meters'],
+                        ])->save();
+                    }
+                    $first = $specific->first();
+                    Log::info('Provider coverage radius applied to service rows', [
+                        'provider_id' => $provider->id,
+                        'coverage_count' => $specific->count(),
+                        'radius_meters' => $normalized['radius_meters'],
+                    ]);
+                    $this->auditLogger->write(
+                        actorUserId: $actor->id,
+                        action: 'coverage.updated',
+                        targetType: $first,
+                        targetId: $first->id,
+                        reason: 'upsert_create_multi',
+                        metadata: [
+                            'provider_id' => $provider->id,
+                            'updated_ids' => $specific->pluck('id')->all(),
+                        ],
+                    );
+
+                    return $first->refresh();
+                }
+
                 $existing = ProviderCoverageArea::query()
                     ->where('provider_id', $provider->id)
                     ->where('area_type', 'radius')
                     ->where('is_active', true)
+                    ->whereNull('service_category_id')
                     ->lockForUpdate()
                     ->first();
 
@@ -43,6 +84,28 @@ class ProviderCoverageService
                         'centroid_lng' => $existing->centroid_lng,
                     ]);
 
+                    $this->auditLogger->write(
+                        actorUserId: $actor->id,
+                        action: 'coverage.updated',
+                        targetType: $existing,
+                        targetId: $existing->id,
+                        reason: 'upsert_create',
+                        metadata: ['provider_id' => $provider->id, 'area_type' => $existing->area_type],
+                    );
+
+                    return $existing->refresh();
+                }
+            } elseif ($normalized['area_type'] === 'radius') {
+                $existing = ProviderCoverageArea::query()
+                    ->where('provider_id', $provider->id)
+                    ->where('area_type', 'radius')
+                    ->where('is_active', true)
+                    ->where('service_category_id', $normalized['service_category_id'] ?? null)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing !== null) {
+                    $existing->forceFill($normalized)->save();
                     $this->auditLogger->write(
                         actorUserId: $actor->id,
                         action: 'coverage.updated',

@@ -13,6 +13,7 @@ class ProviderProfileUpdateService
         private readonly AuditLogger $auditLogger,
         private readonly RecoveryEmailService $recoveryEmailService,
         private readonly ProviderPhotoService $photos,
+        private readonly ProviderServiceSyncService $services,
     ) {}
 
     /**
@@ -20,7 +21,8 @@ class ProviderProfileUpdateService
      *   display_name: string,
      *   business_name?: string|null,
      *   recovery_email?: string|null,
-     *   bio?: string|null
+     *   bio?: string|null,
+     *   service_category_ids?: list<int>|null
      * }  $input
      * @return array{profile: array<string, mixed>, requires_email_verification: bool}
      */
@@ -80,6 +82,25 @@ class ProviderProfileUpdateService
             }
 
             $profile->save();
+
+            if (array_key_exists('service_category_ids', $input)) {
+                $raw = $input['service_category_ids'];
+                if (! is_array($raw)) {
+                    throw new ApiException(
+                        'services_required',
+                        'Select at least one service you offer.',
+                        422,
+                    );
+                }
+                $from = $this->services->currentIds($profile);
+                $to = $this->services->sync($profile, $raw, (int) $actor->id);
+                if ($from !== $to) {
+                    $changed['service_category_ids'] = [
+                        'from' => $from,
+                        'to' => $to,
+                    ];
+                }
+            }
 
             if (array_key_exists('recovery_email', $input)) {
                 $email = $input['recovery_email'] === null || $input['recovery_email'] === ''
@@ -154,6 +175,7 @@ class ProviderProfileUpdateService
                 ),
             ),
             'portfolio_image_urls' => $this->photos->portfolioUrls($profile),
+            'service_category_ids' => $this->services->currentIds($profile),
         ];
     }
 }

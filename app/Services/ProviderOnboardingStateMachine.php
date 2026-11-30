@@ -95,6 +95,7 @@ class ProviderOnboardingStateMachine
                 'profile_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->profile_photo_path),
                 'business_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->business_photo_path),
                 'portfolio_image_urls' => app(ProviderPhotoService::class)->portfolioUrls($profile),
+                'service_category_ids' => app(ProviderServiceSyncService::class)->currentIds($profile),
             ],
         ];
     }
@@ -203,11 +204,26 @@ class ProviderOnboardingStateMachine
                 $isMobile = $payload['is_mobile'];
             }
 
+            $serviceIds = $payload['service_category_ids'] ?? null;
+            if (! is_array($serviceIds)) {
+                throw new ApiException(
+                    'services_required',
+                    'Select at least one service you offer.',
+                    422,
+                );
+            }
+
             $profile->forceFill([
                 'display_name' => $displayName,
                 'profile_type' => $profileType,
                 'is_mobile' => (bool) $isMobile,
             ])->save();
+
+            app(ProviderServiceSyncService::class)->sync(
+                $profile,
+                $serviceIds,
+                (int) $actor->id,
+            );
 
             return $this->applyTransition(
                 $profile,

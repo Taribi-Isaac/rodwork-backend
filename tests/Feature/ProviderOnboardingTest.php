@@ -6,7 +6,9 @@ use App\Contracts\RecoveryEmailSender;
 use App\Contracts\SmsSender;
 use App\Models\AuditEvent;
 use App\Models\EligibilityState;
+use App\Models\ProviderCoverageArea;
 use App\Models\ProviderProfile;
+use App\Models\ServiceCategory;
 use App\Models\User;
 use App\Services\RecordingRecoveryEmailSender;
 use App\Services\RecordingSmsSender;
@@ -24,6 +26,8 @@ class ProviderOnboardingTest extends TestCase
 
     private RecordingRecoveryEmailSender $mail;
 
+    private int $serviceCategoryId;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -32,6 +36,26 @@ class ProviderOnboardingTest extends TestCase
         $this->mail = $this->app->make(RecoveryEmailSender::class);
         $this->assertInstanceOf(RecordingSmsSender::class, $this->sms);
         $this->assertInstanceOf(RecordingRecoveryEmailSender::class, $this->mail);
+        $this->serviceCategoryId = ServiceCategory::query()->create([
+            'slug' => 'electrician-onboard',
+            'name' => 'Electrician',
+            'is_active' => true,
+            'sort_order' => 1,
+        ])->id;
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    private function detailsPayload(array $overrides = []): array
+    {
+        return array_merge([
+            'display_name' => 'Provider',
+            'profile_type' => 'individual',
+            'is_mobile' => false,
+            'service_category_ids' => [$this->serviceCategoryId],
+        ], $overrides);
     }
 
     public function test_details_submitted_requires_explicit_is_mobile(): void
@@ -49,20 +73,46 @@ class ProviderOnboardingTest extends TestCase
             'payload' => [
                 'display_name' => 'No Mobile Flag',
                 'profile_type' => 'individual',
+                'service_category_ids' => [$this->serviceCategoryId],
             ],
         ])->assertStatus(422)->assertJsonPath('code', 'is_mobile_required');
 
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'details_submitted',
-            'payload' => [
+            'payload' => $this->detailsPayload([
                 'display_name' => 'No Mobile Flag',
-                'profile_type' => 'individual',
                 'is_mobile' => false,
-            ],
+            ]),
         ])->assertOk()->assertJsonPath('state', 'details_submitted');
 
         $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
         $this->assertFalse((bool) $profile->is_mobile);
+        $this->assertSame(
+            1,
+            ProviderCoverageArea::query()
+                ->where('provider_id', $profile->id)
+                ->where('service_category_id', $this->serviceCategoryId)
+                ->count(),
+        );
+    }
+
+    public function test_details_submitted_requires_services(): void
+    {
+        $auth = $this->registerUser('+2348020000099');
+        $token = $auth['token'];
+        $this->withToken($token)->postJson('/api/provider/onboarding/start')->assertOk();
+        $this->withToken($token)->postJson('/api/provider/onboarding/step', [
+            'step' => 'phone_verified',
+        ])->assertOk();
+
+        $this->withToken($token)->postJson('/api/provider/onboarding/step', [
+            'step' => 'details_submitted',
+            'payload' => [
+                'display_name' => 'No Services',
+                'profile_type' => 'individual',
+                'is_mobile' => true,
+            ],
+        ])->assertStatus(422)->assertJsonPath('code', 'services_required');
     }
 
     public function test_illegal_state_machine_transitions_are_blocked(): void
@@ -75,11 +125,7 @@ class ProviderOnboardingTest extends TestCase
 
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'details_submitted',
-            'payload' => [
-                'display_name' => 'Ada',
-                'profile_type' => 'individual',
-                'is_mobile' => false,
-            ],
+            'payload' => $this->detailsPayload(['display_name' => 'Ada']),
         ])->assertStatus(422)->assertJsonPath('code', 'illegal_transition');
     }
 
@@ -99,7 +145,11 @@ class ProviderOnboardingTest extends TestCase
 
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'details_submitted',
-            'payload' => ['display_name' => 'Bola Fixes', 'profile_type' => 'business', 'is_mobile' => false],
+            'payload' => $this->detailsPayload([
+                'display_name' => 'Bola Fixes',
+                'profile_type' => 'business',
+                'is_mobile' => false,
+            ]),
         ])->assertOk();
         $this->assertTrue(AuditEvent::query()->where('action', 'provider.details_submitted')->exists());
 
@@ -340,7 +390,7 @@ class ProviderOnboardingTest extends TestCase
         $this->withToken($token)->postJson('/api/provider/onboarding/step', ['step' => 'phone_verified'])->assertOk();
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'details_submitted',
-            'payload' => ['display_name' => 'Provider', 'profile_type' => 'individual', 'is_mobile' => false],
+            'payload' => $this->detailsPayload(),
         ])->assertOk();
 
         if ($targetState === 'details_submitted') {

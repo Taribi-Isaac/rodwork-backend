@@ -23,6 +23,8 @@ class OnboardingStepRequest extends FormRequest
             'payload.display_name' => ['sometimes', 'string', 'max:255'],
             'payload.profile_type' => ['sometimes', 'in:individual,business'],
             'payload.is_mobile' => ['sometimes', 'boolean'],
+            'payload.service_category_ids' => ['sometimes', 'array', 'min:1', 'max:5'],
+            'payload.service_category_ids.*' => ['integer', 'distinct', 'exists:service_categories,id'],
             'payload.reason' => ['sometimes', 'string', 'max:500'],
         ];
     }
