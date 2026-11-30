@@ -171,6 +171,63 @@ class EligibilityEvaluatorTest extends TestCase
             coverageRows: [$this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: 9)],
         ));
         $this->assertFalse($specificMiss->coverageMatch);
+        $this->assertSame('service_category_mismatch', $specificMiss->discoverableReason);
+    }
+
+    public function test_null_request_matches_specific_electrician_coverage(): void
+    {
+        $result = $this->evaluator->evaluate($this->baseContext(
+            requestedServiceCategoryId: null,
+            coverageRows: [$this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: 5)],
+        ));
+        $this->assertTrue($result->coverageMatch);
+        $this->assertTrue($result->discoverable);
+        $this->assertTrue($result->contactEligible);
+    }
+
+    public function test_electrician_request_matches_electrician_coverage(): void
+    {
+        $result = $this->evaluator->evaluate($this->baseContext(
+            requestedServiceCategoryId: 5,
+            coverageRows: [$this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: 5)],
+        ));
+        $this->assertTrue($result->coverageMatch);
+        $this->assertTrue($result->discoverable);
+    }
+
+    public function test_plumber_request_denies_electrician_only_coverage(): void
+    {
+        $result = $this->evaluator->evaluate($this->baseContext(
+            requestedServiceCategoryId: 7,
+            coverageRows: [$this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: 5)],
+        ));
+        $this->assertFalse($result->coverageMatch);
+        $this->assertFalse($result->discoverable);
+        $this->assertSame('service_category_mismatch', $result->discoverableReason);
+        $this->assertSame('service_category_mismatch', $result->contactEligibleReason);
+    }
+
+    public function test_solar_request_matches_multi_service_coverage(): void
+    {
+        $result = $this->evaluator->evaluate($this->baseContext(
+            requestedServiceCategoryId: 8,
+            coverageRows: [
+                $this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: 5),
+                array_merge($this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: 8), ['id' => 2]),
+            ],
+        ));
+        $this->assertTrue($result->coverageMatch);
+        $this->assertTrue($result->discoverable);
+    }
+
+    public function test_admin_all_services_null_coverage_matches_any_request(): void
+    {
+        $result = $this->evaluator->evaluate($this->baseContext(
+            requestedServiceCategoryId: 99,
+            coverageRows: [$this->radiusRow(4.8156, 7.0498, 5000, serviceCategoryId: null)],
+        ));
+        $this->assertTrue($result->coverageMatch);
+        $this->assertTrue($result->discoverable);
     }
 
     public function test_no_coverage_rows_not_discoverable(): void

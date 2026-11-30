@@ -25,6 +25,13 @@ class AuthorizeCallRequest extends FormRequest
             // Customer location is authoritative for /authorize; never substitute provider centroid.
             'customer_lat' => ['required', 'numeric', 'between:-90,90'],
             'customer_lng' => ['required', 'numeric', 'between:-180,180'],
+            // Optional: null = "any service" (Recent Contacts / old clients).
+            'service_category_id' => [
+                'sometimes',
+                'nullable',
+                'integer',
+                'exists:service_categories,id,is_active,1',
+            ],
         ];
     }
 

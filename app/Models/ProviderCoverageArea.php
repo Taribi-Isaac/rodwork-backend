@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -38,5 +39,27 @@ class ProviderCoverageArea extends Model
     public function serviceCategory(): BelongsTo
     {
         return $this->belongsTo(ServiceCategory::class, 'service_category_id');
+    }
+
+    /**
+     * Active coverage for a requested service.
+     * null $categoryId = "any service" (all active rows).
+     * non-null = matching category OR admin null/"all services" rows.
+     *
+     * @param  Builder<ProviderCoverageArea>  $query
+     * @return Builder<ProviderCoverageArea>
+     */
+    public function scopeActiveForService(Builder $query, ?int $categoryId): Builder
+    {
+        $query->where('is_active', true);
+
+        if ($categoryId === null) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $inner) use ($categoryId) {
+            $inner->where('service_category_id', $categoryId)
+                ->orWhereNull('service_category_id');
+        });
     }
 }

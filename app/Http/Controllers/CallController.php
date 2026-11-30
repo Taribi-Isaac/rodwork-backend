@@ -18,6 +18,8 @@ class CallController extends Controller
 
     public function authorizeCall(AuthorizeCallRequest $request): JsonResponse
     {
+        $serviceCategoryId = $request->validated('service_category_id');
+
         $result = $this->callAuth->authorize(
             $request->user(),
             (int) $request->validated('provider_id'),
@@ -25,6 +27,7 @@ class CallController extends Controller
             $request->validated('client_idempotency_key'),
             (float) $request->validated('customer_lat'),
             (float) $request->validated('customer_lng'),
+            $serviceCategoryId !== null ? (int) $serviceCategoryId : null,
         );
 
         // Deny is HTTP 200 with decision=deny (not 4xx) so clients can show labels.

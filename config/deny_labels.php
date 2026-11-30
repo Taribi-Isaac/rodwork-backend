@@ -13,6 +13,7 @@ return [
     'suspended' => 'Provider unavailable',
     'reviewing' => 'Provider unavailable',
     'outside_declared_coverage' => 'Provider unavailable',
+    'service_category_mismatch' => "This provider doesn't offer that service.",
     'account_suspended' => 'Provider unavailable',
     'account_closed' => 'Provider unavailable',
 ];

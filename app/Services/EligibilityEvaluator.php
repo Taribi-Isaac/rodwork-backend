@@ -59,6 +59,11 @@ class EligibilityEvaluator
             $discoverableReason = $publicReason;
         } elseif ($ctx->onboardingState !== 'discoverable') {
             $discoverableReason = 'onboarding_incomplete';
+        } elseif ($ctx->requireCoverageMatch && $this->activeCoverageRows($ctx) === []) {
+            $discoverableReason = 'outside_declared_coverage';
+        } elseif ($ctx->requireCoverageMatch && ! $this->offersRequestedService($ctx)) {
+            // Category gate before geo — distinct from outside_declared_coverage.
+            $discoverableReason = 'service_category_mismatch';
         } elseif ($ctx->requireCoverageMatch && ! $coverageMatch) {
             $discoverableReason = 'outside_declared_coverage';
         } else {
@@ -200,13 +205,54 @@ class EligibilityEvaluator
         return false;
     }
 
+    /**
+     * True when at least one active coverage row offers the requested service
+     * (or any service when the customer passed null = "any").
+     */
+    private function offersRequestedService(ProviderContext $ctx): bool
+    {
+        // Null request = "any service" — category gate passes when any rows exist
+        // (empty rows handled separately as outside_declared_coverage).
+        if ($ctx->requestedServiceCategoryId === null) {
+            return true;
+        }
+
+        foreach ($this->activeCoverageRows($ctx) as $row) {
+            $coverageCategoryId = $row['service_category_id'] ?? null;
+            if ($this->categoryMatches(
+                $coverageCategoryId !== null ? (int) $coverageCategoryId : null,
+                $ctx->requestedServiceCategoryId,
+            )) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function activeCoverageRows(ProviderContext $ctx): array
+    {
+        return array_values(array_filter(
+            $ctx->coverageRows,
+            fn (array $row) => ($row['is_active'] ?? false) === true,
+        ));
+    }
+
     private function categoryMatches(?int $coverageCategoryId, ?int $requestedCategoryId): bool
     {
-        // NULL service_category_id = "all services".
+        // Customer intent "any service" (Recent Contacts / no category context).
+        if ($requestedCategoryId === null) {
+            return true;
+        }
+
+        // Admin "all services" coverage matches any requested category.
         if ($coverageCategoryId === null) {
             return true;
         }
 
-        return $requestedCategoryId !== null && $coverageCategoryId === $requestedCategoryId;
+        return $coverageCategoryId === $requestedCategoryId;
     }
 }

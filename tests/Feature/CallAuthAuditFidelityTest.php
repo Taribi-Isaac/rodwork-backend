@@ -121,7 +121,11 @@ class CallAuthAuditFidelityTest extends TestCase
         $this->assertNotNull($audit);
         $this->assertIsArray($audit->metadata);
         $this->assertSame(
-            ['provider_id' => $provider->id, 'unavailable_reason' => null],
+            [
+                'provider_id' => $provider->id,
+                'unavailable_reason' => null,
+                'service_category_id' => null,
+            ],
             $audit->metadata,
         );
         $this->assertArrayHasKey('unavailable_reason', $audit->metadata);

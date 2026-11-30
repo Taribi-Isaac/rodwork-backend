@@ -43,6 +43,7 @@ class CallAuthorisationService
         string $clientIdempotencyKey,
         float $customerLat,
         float $customerLng,
+        ?int $requestedServiceCategoryId = null,
     ): array {
         return DB::transaction(function () use (
             $customer,
@@ -51,6 +52,7 @@ class CallAuthorisationService
             $clientIdempotencyKey,
             $customerLat,
             $customerLng,
+            $requestedServiceCategoryId,
         ) {
             $existing = CallAuthorisationAttempt::query()
                 ->where('client_idempotency_key', $clientIdempotencyKey)
@@ -89,6 +91,9 @@ class CallAuthorisationService
                     $clientIdempotencyKey,
                     'contact_expired',
                     'Provider unavailable',
+                    null,
+                    null,
+                    $requestedServiceCategoryId,
                 );
             }
 
@@ -107,6 +112,9 @@ class CallAuthorisationService
                     $clientIdempotencyKey,
                     'customer_blocked',
                     'Provider unavailable',
+                    null,
+                    null,
+                    $requestedServiceCategoryId,
                 );
             }
 
@@ -116,7 +124,7 @@ class CallAuthorisationService
 
             $coverageRows = ProviderCoverageArea::query()
                 ->where('provider_id', $provider->id)
-                ->where('is_active', true)
+                ->activeForService(null) // load all active; evaluator filters by category
                 ->get()
                 ->map(fn (ProviderCoverageArea $row) => [
                     'id' => $row->id,
@@ -138,7 +146,7 @@ class CallAuthorisationService
                 profileType: $provider->profile_type,
                 isAvailable: $availability['is_available'],
                 unavailableReason: $availability['reason_code'],
-                requestedServiceCategoryId: null,
+                requestedServiceCategoryId: $requestedServiceCategoryId,
                 lat: $customerLat,
                 lng: $customerLng,
                 requestedNamedArea: null,
@@ -166,6 +174,7 @@ class CallAuthorisationService
                     $label,
                     $eligibility,
                     $availability['reason_code'],
+                    $requestedServiceCategoryId,
                 );
             }
 
@@ -267,10 +276,11 @@ class CallAuthorisationService
         string $label,
         ?EligibilityResult $eligibility = null,
         ?string $unavailableReason = null,
+        ?int $requestedServiceCategoryId = null,
     ): array {
         // Client-facing reason_code: keep underlying code except account_*
         // which map to provider_unavailable (no account-status leak).
-        // outside_declared_coverage is returned as-is (Task 0a).
+        // outside_declared_coverage / service_category_mismatch returned as-is.
         $safeReason = match ($reasonCode) {
             'account_suspended', 'account_closed', 'account_inactive', 'customer_blocked' => 'provider_unavailable',
             default => $reasonCode,
@@ -312,6 +322,7 @@ class CallAuthorisationService
             metadata: [
                 'provider_id' => $providerId,
                 'unavailable_reason' => $unavailableReason,
+                'service_category_id' => $requestedServiceCategoryId,
             ],
         );
 
