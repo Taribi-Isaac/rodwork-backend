@@ -12,6 +12,7 @@ use App\Services\ProviderOnboardingStateMachine;
 use App\Services\RecoveryEmailService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 
 class OnboardingController extends Controller
 {
@@ -72,6 +73,10 @@ class OnboardingController extends Controller
 
     public function requestRecoveryEmail(RequestRecoveryEmailRequest $request): JsonResponse
     {
+        Log::warning('Deprecated recovery-email route used; prefer /api/user/recovery-email/request', [
+            'user_id' => $request->user()?->id,
+        ]);
+
         $result = $this->recoveryEmailService->request(
             $request->user(),
             $request->validated('email'),
@@ -82,6 +87,10 @@ class OnboardingController extends Controller
 
     public function verifyRecoveryEmail(VerifyRecoveryEmailRequest $request): JsonResponse
     {
+        Log::warning('Deprecated recovery-email route used; prefer /api/user/recovery-email/verify', [
+            'user_id' => $request->user()?->id,
+        ]);
+
         $this->recoveryEmailService->consume(
             $request->user(),
             $request->validated('token'),

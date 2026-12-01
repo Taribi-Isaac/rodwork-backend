@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\Auth\OtpController;
 use App\Http\Controllers\FcmTokenController;
+use App\Http\Controllers\UserRecoveryEmailController;
 use App\Http\Controllers\CallController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DiscoveryController;
@@ -109,10 +110,18 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/user/fcm-token', [FcmTokenController::class, 'store'])
         ->middleware('throttle:30,1');
 
+    Route::get('/user/recovery-email', [UserRecoveryEmailController::class, 'show'])
+        ->middleware('throttle:60,1');
+    Route::post('/user/recovery-email/request', [UserRecoveryEmailController::class, 'request'])
+        ->middleware('throttle:recovery-email');
+    Route::post('/user/recovery-email/verify', [UserRecoveryEmailController::class, 'verify'])
+        ->middleware('throttle:recovery-email');
+
     Route::prefix('provider/onboarding')->group(function () {
         Route::post('/start', [OnboardingController::class, 'start']);
         Route::get('/state', [OnboardingController::class, 'state']);
         Route::post('/step', [OnboardingController::class, 'step']);
+        // Deprecated: prefer /api/user/recovery-email/* (ROD-PO-RECOVERY-AMD-002).
         Route::post('/recovery-email/request', [OnboardingController::class, 'requestRecoveryEmail'])
             ->middleware('throttle:recovery-email');
         Route::post('/recovery-email/verify', [OnboardingController::class, 'verifyRecoveryEmail'])

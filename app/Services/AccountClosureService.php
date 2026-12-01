@@ -152,7 +152,6 @@ class AccountClosureService
                     'is_discoverable' => false,
                     'profile_photo_path' => null,
                     'business_photo_path' => null,
-                    'recovery_email_required_by' => null,
                 ])->save();
             }
 

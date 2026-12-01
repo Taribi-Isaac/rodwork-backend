@@ -89,7 +89,6 @@ class ProviderOnboardingStateMachine
                 'is_discoverable' => (bool) $profile->is_discoverable,
                 'is_premium' => $profile->isPremiumActive(),
                 'premium_expires_at' => optional($profile->premium_expires_at)?->toIso8601String(),
-                'recovery_email_required_by' => optional($profile->recovery_email_required_by)?->toIso8601String(),
                 'bio' => $profile->bio,
                 'business_name' => $profile->business_name,
                 'profile_photo_url' => app(ProviderPhotoService::class)->publicUrl($profile->profile_photo_path),
@@ -267,12 +266,8 @@ class ProviderOnboardingStateMachine
 
             $from = $profile->onboarding_state;
 
-            // Verifying after go-live keeps discoverable state; only clears the deadline.
+            // Verifying after go-live keeps discoverable state (email remains optional).
             if ($from === ProviderProfile::STATE_DISCOVERABLE) {
-                $profile->forceFill([
-                    'recovery_email_required_by' => null,
-                ])->save();
-
                 $this->auditLogger->write(
                     actorUserId: $actor->id,
                     action: 'provider.recovery_email_verified',
@@ -287,7 +282,6 @@ class ProviderOnboardingStateMachine
 
             $profile->forceFill([
                 'onboarding_state' => ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED,
-                'recovery_email_required_by' => null,
             ])->save();
 
             $this->auditLogger->write(
@@ -329,15 +323,10 @@ class ProviderOnboardingStateMachine
             }
 
             $from = $profile->onboarding_state;
-            $actor->refresh();
-            $emailVerified = $this->recoveryEmailService->hasConsumedToken($actor);
 
             $profile->forceFill([
                 'onboarding_state' => ProviderProfile::STATE_DISCOVERABLE,
                 'is_discoverable' => true,
-                'recovery_email_required_by' => $emailVerified
-                    ? null
-                    : now()->addDays(7),
             ])->save();
 
             EligibilityState::query()->create([
@@ -362,7 +351,6 @@ class ProviderOnboardingStateMachine
                 metadata: [
                     'from' => $from,
                     'to' => ProviderProfile::STATE_DISCOVERABLE,
-                    'recovery_email_required_by' => optional($profile->recovery_email_required_by)?->toIso8601String(),
                 ],
             );
 
@@ -454,10 +442,8 @@ class ProviderOnboardingStateMachine
             // Decision 1B: go live immediately, or verify email first.
             ProviderProfile::STATE_DETAILS_SUBMITTED => ['discoverable', 'recovery_email_verified'],
             ProviderProfile::STATE_RECOVERY_EMAIL_VERIFIED => ['discoverable'],
-            // Post-launch email verification keeps state discoverable (handled in transition).
-            ProviderProfile::STATE_DISCOVERABLE => $profile->recovery_email_required_by !== null
-                ? ['recovery_email_verified']
-                : [],
+            // Email remains optional after go-live (ROD-PO-RECOVERY-AMD-002).
+            ProviderProfile::STATE_DISCOVERABLE => ['recovery_email_verified'],
             ProviderProfile::STATE_SUSPENDED, ProviderProfile::STATE_CLOSED => ['reinstate'],
             default => [],
         };

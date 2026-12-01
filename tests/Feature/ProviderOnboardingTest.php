@@ -197,22 +197,28 @@ class ProviderOnboardingTest extends TestCase
         $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
         $this->assertTrue($profile->is_discoverable);
         $this->assertSame('discoverable', $profile->onboarding_state);
-        $this->assertNotNull($profile->recovery_email_required_by);
-        $this->assertTrue($profile->recovery_email_required_by->greaterThan(now()->addDays(6)));
+        $this->assertFalse(
+            \Illuminate\Support\Facades\Schema::hasColumn('provider_profiles', 'recovery_email_required_by'),
+        );
     }
 
-    public function test_discoverable_after_email_verified_skips_deadline(): void
+    public function test_discoverable_without_email_stays_discoverable(): void
     {
         $auth = $this->registerUser('+2348020000014');
         $token = $auth['token'];
-        $this->advanceTo($token, 'recovery_email_verified', 'verified-first@example.com');
+        $this->advanceTo($token, 'details_submitted', 'optional@example.com');
 
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'discoverable',
-        ])->assertOk();
+        ])->assertOk()->assertJsonPath('state', 'discoverable');
+
+        $this->assertFalse(
+            class_exists(\App\Console\Commands\RemindEmailVerification::class),
+        );
 
         $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
-        $this->assertNull($profile->recovery_email_required_by);
+        $this->assertTrue($profile->is_discoverable);
+        $this->assertSame('discoverable', $profile->onboarding_state);
     }
 
     public function test_non_owner_cannot_advance_another_users_provider_profile(): void
@@ -248,7 +254,7 @@ class ProviderOnboardingTest extends TestCase
         ])->assertStatus(422)->assertJsonPath('code', 'illegal_transition');
     }
 
-    public function test_post_discoverable_email_verify_clears_deadline(): void
+    public function test_post_discoverable_email_verify_keeps_discoverable(): void
     {
         $auth = $this->registerUser('+2348020000015');
         $token = $auth['token'];
@@ -259,11 +265,12 @@ class ProviderOnboardingTest extends TestCase
         ])->assertOk();
 
         $email = 'post@example.com';
-        $this->withToken($token)->postJson('/api/provider/onboarding/recovery-email/request', [
+        $this->withToken($token)->postJson('/api/user/recovery-email/request', [
             'email' => $email,
         ])->assertOk();
-        $this->withToken($token)->postJson('/api/provider/onboarding/recovery-email/verify', [
-            'token' => $this->mail->lastTokenFor($email),
+        $this->withToken($token)->postJson('/api/user/recovery-email/verify', [
+            'email' => $email,
+            'code' => $this->mail->lastTokenFor($email),
         ])->assertOk();
         $this->withToken($token)->postJson('/api/provider/onboarding/step', [
             'step' => 'recovery_email_verified',
@@ -271,7 +278,8 @@ class ProviderOnboardingTest extends TestCase
 
         $profile = ProviderProfile::query()->where('user_id', $auth['user']['id'])->firstOrFail();
         $this->assertSame('discoverable', $profile->onboarding_state);
-        $this->assertNull($profile->recovery_email_required_by);
+        $user = User::query()->findOrFail($auth['user']['id']);
+        $this->assertNotNull($user->recovery_email_verified_at);
     }
 
     public function test_admin_suspend_requires_permission(): void
