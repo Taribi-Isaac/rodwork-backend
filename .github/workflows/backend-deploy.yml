@@ -1,0 +1,95 @@
+# Production API deploy to Lightsail (native Nginx + PHP-FPM).
+#
+# Lives in the rodwork-backend GitHub repo (not the website monorepo root):
+# root ignores backend/, so path filters on backend/** would never fire there.
+#
+# Required GitHub Actions secrets (Settings → Secrets → Actions):
+#   LIGHTSAIL_SSH_KEY  — private key for the `deploy` user (ed25519 PEM)
+#   LIGHTSAIL_HOST     — Lightsail static IP or hostname
+#   LIGHTSAIL_USER     — SSH user (typically `deploy`)
+#
+# Cursor / agents never see the private key — only GitHub Secrets + this YAML.
+
+name: backend-deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+concurrency:
+  group: backend-deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy API to Lightsail
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout (workflow context only)
+        uses: actions/checkout@v4
+        # Server pulls its own copy via git; checkout is for Actions bookkeeping.
+
+      - name: Install SSH key from GitHub Secrets
+        env:
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          # Write key from secret — never echo or log the value.
+          printf '%s\n' "$LIGHTSAIL_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Trust Lightsail host key
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+        run: |
+          set -euo pipefail
+          ssh-keyscan -H "$LIGHTSAIL_HOST" >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Deploy over SSH
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            "${LIGHTSAIL_USER}@${LIGHTSAIL_HOST}" \
+            'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd /var/www/backend
+
+          # Maintenance mode (ignore if artisan not yet available)
+          php artisan down --retry=60 || true
+
+          # Pull latest main
+          git pull origin main
+
+          # Production Composer deps
+          composer install --no-dev --optimize-autoloader --no-interaction
+
+          # Apply migrations (idempotent when already applied)
+          php artisan migrate --force
+
+          # Config/route/view caches
+          php artisan optimize
+
+          # Restart queue workers if Supervisor is running
+          php artisan queue:restart || true
+
+          # Reload PHP-FPM — deploy user needs NOPASSWD for this unit only
+          # (see project_docs/DEPLOY_USER_SETUP.md)
+          sudo systemctl reload php8.3-fpm
+
+          # Bring the site back up
+          php artisan up
+          REMOTE
+
+      - name: Scrub deploy key from runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
