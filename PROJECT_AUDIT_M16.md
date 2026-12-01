@@ -1,6 +1,9 @@
 # Rodwork Project Audit (Milestone 16)
 Date: 26 November 2026
 
+Note (2026-12-01): historical seeded email was admin@rodwork.com; current seeder uses admin@rodworkapp.com.
+
+
 Gap analysis mapping the implemented codebase (`backend/`, `app/`, `admin/`) against:
 
 - Business Source of Truth (Review Draft v1 / consolidated baseline)

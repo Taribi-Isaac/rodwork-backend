@@ -220,7 +220,7 @@ class ModerationTest extends TestCase
     private function makeAdminWithPermissions(array $permissions): User
     {
         $admin = User::factory()->create([
-            'email' => 'mod-'.uniqid('', true).'@rodwork.com',
+            'email' => 'mod-'.uniqid('', true).'@rodworkapp.com',
             'phone' => '+23480'.random_int(10000000, 99999999),
         ]);
 

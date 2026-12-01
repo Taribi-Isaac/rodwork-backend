@@ -23,7 +23,7 @@ class AdminLoginTest extends TestCase
     public function test_admin_login_success_returns_token_and_user(): void
     {
         $response = $this->postJson('/api/admin/login', [
-            'email' => 'admin@rodwork.com',
+            'email' => 'admin@rodworkapp.com',
             'password' => 'password',
         ])->assertOk();
 
@@ -31,7 +31,7 @@ class AdminLoginTest extends TestCase
             'token',
             'user' => ['id', 'email', 'phone', 'account_status', 'roles'],
         ]);
-        $this->assertSame('admin@rodwork.com', $response->json('user.email'));
+        $this->assertSame('admin@rodworkapp.com', $response->json('user.email'));
         $this->assertContains('Super Administrator', $response->json('user.roles'));
         $this->assertNotEmpty($response->json('token'));
     }
@@ -39,7 +39,7 @@ class AdminLoginTest extends TestCase
     public function test_admin_login_wrong_password_returns_401(): void
     {
         $this->postJson('/api/admin/login', [
-            'email' => 'admin@rodwork.com',
+            'email' => 'admin@rodworkapp.com',
             'password' => 'wrong-password',
         ])->assertStatus(401)
             ->assertJsonPath('code', 'invalid_credentials');
@@ -48,7 +48,7 @@ class AdminLoginTest extends TestCase
     public function test_admin_login_unknown_email_returns_401(): void
     {
         $this->postJson('/api/admin/login', [
-            'email' => 'nobody@rodwork.com',
+            'email' => 'nobody@rodworkapp.com',
             'password' => 'password',
         ])->assertStatus(401)
             ->assertJsonPath('code', 'invalid_credentials');

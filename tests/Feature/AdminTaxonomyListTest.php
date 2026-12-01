@@ -30,7 +30,7 @@ class AdminTaxonomyListTest extends TestCase
             'sort_order' => 1,
         ]);
 
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
         Sanctum::actingAs($admin);
 
         $this->postJson('/api/admin/taxonomy/synonyms', [

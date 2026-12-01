@@ -25,8 +25,8 @@ class AdminPasswordResetTest extends TestCase
 
     public function test_super_admin_can_reset_staff_password(): void
     {
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
-        $staff = $this->makeStaffMember('mod@rodwork.com', 'Moderator');
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
+        $staff = $this->makeStaffMember('mod@rodworkapp.com', 'Moderator');
 
         Sanctum::actingAs($admin);
         $this->postJson("/api/admin/staff/{$staff->id}/reset-password", [
@@ -55,7 +55,7 @@ class AdminPasswordResetTest extends TestCase
             'email' => 'plain-user@example.com',
             'account_status' => 'active',
         ]);
-        $staff = $this->makeStaffMember('target@rodwork.com', 'Moderator');
+        $staff = $this->makeStaffMember('target@rodworkapp.com', 'Moderator');
 
         Sanctum::actingAs($plain);
         $this->postJson("/api/admin/staff/{$staff->id}/reset-password", [

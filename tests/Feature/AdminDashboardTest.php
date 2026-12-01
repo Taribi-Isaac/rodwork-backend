@@ -57,7 +57,7 @@ class AdminDashboardTest extends TestCase
             'description' => 'test',
         ]);
 
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
         Sanctum::actingAs($admin);
 
         $this->getJson('/api/admin/dashboard')

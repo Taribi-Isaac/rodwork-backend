@@ -38,7 +38,7 @@ class AdminUserSeeder extends Seeder
             'provider.reinstate',
         ]), $now);
 
-        $user = User::query()->firstOrNew(['email' => 'admin@rodwork.com']);
+        $user = User::query()->firstOrNew(['email' => 'admin@rodworkapp.com']);
         $user->forceFill([
             'name' => 'Super Administrator',
             'phone' => '+2348000000000',
@@ -59,7 +59,7 @@ class AdminUserSeeder extends Seeder
             ]);
         }
 
-        $this->command?->info('AdminUserSeeder: Super Administrator ready (admin@rodwork.com).');
+        $this->command?->info('AdminUserSeeder: Super Administrator ready (admin@rodworkapp.com).');
     }
 
     private function ensureRole(string $name, bool $isSuper, $now): int

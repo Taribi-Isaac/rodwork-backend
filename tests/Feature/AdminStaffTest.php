@@ -23,7 +23,7 @@ class AdminStaffTest extends TestCase
 
     public function test_admin_with_staff_manage_can_list_create_update_and_deactivate(): void
     {
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
         Sanctum::actingAs($admin);
 
         $this->getJson('/api/admin/roles')
@@ -35,7 +35,7 @@ class AdminStaffTest extends TestCase
 
         $created = $this->postJson('/api/admin/staff', [
             'name' => 'Mod User',
-            'email' => 'mod@rodwork.com',
+            'email' => 'mod@rodworkapp.com',
             'role' => 'Moderator',
             'password' => 'password123',
         ])->assertCreated();
@@ -61,7 +61,7 @@ class AdminStaffTest extends TestCase
 
     public function test_cannot_deactivate_last_super_admin(): void
     {
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
         Sanctum::actingAs($admin);
 
         $this->deleteJson('/api/admin/staff/'.$admin->id)
@@ -71,12 +71,12 @@ class AdminStaffTest extends TestCase
 
     public function test_super_admin_can_create_another_super_admin(): void
     {
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
         Sanctum::actingAs($admin);
 
         $this->postJson('/api/admin/staff', [
             'name' => 'Second Super',
-            'email' => 'super2@rodwork.com',
+            'email' => 'super2@rodworkapp.com',
             'role' => 'Super Administrator',
             'password' => 'password123',
         ])
@@ -88,7 +88,7 @@ class AdminStaffTest extends TestCase
     public function test_staff_manage_required(): void
     {
         $user = User::factory()->create([
-            'email' => 'plain@rodwork.com',
+            'email' => 'plain@rodworkapp.com',
             'phone' => '+2348011111111',
         ]);
         $permId = DB::table('permissions')->where('name', 'moderation.review')->value('id');
@@ -108,7 +108,7 @@ class AdminStaffTest extends TestCase
 
     public function test_me_permissions_returns_effective_permissions(): void
     {
-        $admin = User::query()->where('email', 'admin@rodwork.com')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@rodworkapp.com')->firstOrFail();
         Sanctum::actingAs($admin);
 
         $this->getJson('/api/admin/me/permissions')

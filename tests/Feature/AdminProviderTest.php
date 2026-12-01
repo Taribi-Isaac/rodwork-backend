@@ -211,7 +211,7 @@ class AdminProviderTest extends TestCase
     private function makeAdminWithPermission(string $permission): User
     {
         $admin = User::factory()->create([
-            'email' => 'staff-'.uniqid('', true).'@rodwork.com',
+            'email' => 'staff-'.uniqid('', true).'@rodworkapp.com',
             'phone' => '+23480'.random_int(10000000, 99999999),
         ]);
 
