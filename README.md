@@ -1,3 +1,33 @@
+# Rodwork Backend
+
+Laravel API for the Rodwork marketplace.
+
+## Local Development Networking
+
+Mobile and admin clients talk to this API during local development. Use a host bind that is reachable from other devices/processes:
+
+```bash
+php artisan serve --host=0.0.0.0 --port=8000
+```
+
+### How the phone reaches the API
+
+| Path | When to use | Setup |
+|------|-------------|--------|
+| **adb reverse** (preferred for physical Android) | USB debugging works | `adb reverse tcp:8000 tcp:8000` (and `tcp:8081` for Metro). App uses `http://localhost:8000`. |
+| **Android emulator** | Emulator only | App uses `http://10.0.2.2:8000` (maps to host loopback). |
+| **Mac LAN IP** | adb reverse unavailable | Set mobile `DEV_API_BASE_URL_OVERRIDE` to `http://<mac-lan-ip>:8000`. Phone and Mac must share Wi‑Fi. |
+
+### Common failure modes
+
+1. **Backend down / bound only to 127.0.0.1** — restart with `--host=0.0.0.0`; verify `/api/health`.
+2. **adb reverse missing** — re-run reverse after reconnecting the device; `adb reverse --list` should show `tcp:8000`.
+3. **LAN IP changed** — update the mobile override (or switch back to adb reverse) when the Mac joins a new network.
+
+See also `app/README.md` → Troubleshooting: Couldn't connect.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">
