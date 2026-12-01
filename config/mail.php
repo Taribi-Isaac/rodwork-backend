@@ -111,7 +111,7 @@ return [
     */
 
     'from' => [
-        'address' => env('RESEND_FROM_ADDRESS', env('MAIL_FROM_ADDRESS', 'noreply@rodwork.com')),
+        'address' => env('RESEND_FROM_ADDRESS', env('MAIL_FROM_ADDRESS', 'noreply@rodworkapp.com')),
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
