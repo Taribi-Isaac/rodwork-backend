@@ -7,6 +7,9 @@ cd /var/www/backend
 
 php artisan migrate --force
 
+# Idempotent permission catalogue (e.g. settings.manage) + Super Admin grants
+php artisan db:seed --class=PermissionSeeder --force
+
 # Clear then rebuild caches so newly published config (e.g. cors.php) takes effect.
 php artisan config:clear
 php artisan config:cache
