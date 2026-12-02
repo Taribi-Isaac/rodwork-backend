@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminPlanController;
 use App\Http\Controllers\Admin\AdminProviderController;
 use App\Http\Controllers\Admin\AdminReportController;
+use App\Http\Controllers\Admin\AdminRoleController;
 use App\Http\Controllers\Admin\AdminStaffController;
 use App\Http\Controllers\Admin\TaxonomyController as AdminTaxonomyController;
 use App\Http\Controllers\AccountController;
@@ -197,6 +198,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::middleware('can:staff.manage')->group(function () {
             Route::get('/admin/roles', [AdminStaffController::class, 'roles']);
+            Route::post('/admin/roles', [AdminRoleController::class, 'store']);
+            Route::patch('/admin/roles/{role}', [AdminRoleController::class, 'update']);
+            Route::delete('/admin/roles/{role}', [AdminRoleController::class, 'destroy']);
+            Route::post('/admin/roles/{role}/permissions', [AdminRoleController::class, 'attachPermissions']);
+            Route::delete('/admin/roles/{role}/permissions/{permission}', [AdminRoleController::class, 'detachPermission']);
+
             Route::get('/admin/staff', [AdminStaffController::class, 'index']);
             Route::post('/admin/staff', [AdminStaffController::class, 'store']);
             Route::patch('/admin/staff/{staff}', [AdminStaffController::class, 'update']);
