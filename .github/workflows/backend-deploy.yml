@@ -73,18 +73,8 @@ jobs:
           # Production Composer deps
           composer install --no-dev --optimize-autoloader --no-interaction
 
-          # Apply migrations (idempotent when already applied)
-          php artisan migrate --force
-
-          # Config/route/view caches
-          php artisan optimize
-
-          # Restart queue workers if Supervisor is running
-          php artisan queue:restart || true
-
-          # Reload PHP-FPM — deploy user needs NOPASSWD for this unit only
-          # (see project_docs/DEPLOY_USER_SETUP.md)
-          sudo systemctl reload php8.4-fpm
+          # Migrations, config/route cache clear+rebuild, optimize, queue restart, php8.4-fpm reload
+          bash scripts/deploy.sh
 
           # Bring the site back up
           php artisan up
