@@ -84,7 +84,7 @@ jobs:
 
           # Reload PHP-FPM — deploy user needs NOPASSWD for this unit only
           # (see project_docs/DEPLOY_USER_SETUP.md)
-          sudo systemctl reload php8.3-fpm
+          sudo systemctl reload php8.4-fpm
 
           # Bring the site back up
           php artisan up
