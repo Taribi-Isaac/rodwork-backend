@@ -1,0 +1,20 @@
+[Unit]
+Description=Rodwork Laravel queue worker
+After=network.target
+# Optional: wait for MySQL/Redis if on-instance. Managed DB needs no Requires=.
+
+[Service]
+Type=simple
+User=deploy
+Group=www-data
+WorkingDirectory=/var/www/backend
+ExecStart=/usr/bin/php8.4 /var/www/backend/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+Restart=always
+RestartSec=5
+
+# Soft limits — avoid runaway workers on the $12 Lightsail plan
+Nice=5
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
