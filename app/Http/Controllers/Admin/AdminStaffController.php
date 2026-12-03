@@ -63,6 +63,7 @@ class AdminStaffController extends Controller
     {
         return response()->json([
             'data' => $this->staff->listRoles(),
+            'available_permissions' => $this->staff->listPermissionNames(),
             'active_super_admin_count' => $this->staff->activeSuperAdminCount(),
         ]);
     }

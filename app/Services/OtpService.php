@@ -22,6 +22,14 @@ class OtpService
 
     public const TOKEN_NAME = 'mobile';
 
+    /** Store-reviewer demo phones only — OTP bypass never applies outside this set. */
+    public const DEMO_PHONES = [
+        '+2348000000001',
+        '+2348000000002',
+    ];
+
+    public const DEMO_OTP_CODE = '000000';
+
     public function __construct(
         private readonly SmsSender $smsSender,
         private readonly AuditLogger $auditLogger,
@@ -92,6 +100,11 @@ class OtpService
      */
     public function verify(string $phone, string $code): array
     {
+        // Store-reviewer demo accounts only: fixed code, no SMS challenge required.
+        if ($code === self::DEMO_OTP_CODE && $this->isEligibleDemoBypass($phone)) {
+            return $this->verifyDemoAccount($phone);
+        }
+
         // Attempt counters must persist even when verification fails — do not
         // wrap failures in a transaction that would roll back increments.
         $challenge = OtpChallenge::query()
@@ -226,6 +239,73 @@ class OtpService
             }
 
             return $payload;
+        });
+    }
+
+    /**
+     * Demo bypass is allowed only when:
+     * 1) phone is in DEMO_PHONES, and
+     * 2) an existing user with that phone has is_demo = true.
+     */
+    private function isEligibleDemoBypass(string $phone): bool
+    {
+        if (! in_array($phone, self::DEMO_PHONES, true)) {
+            return false;
+        }
+
+        return User::query()
+            ->where('phone', $phone)
+            ->where('is_demo', true)
+            ->exists();
+    }
+
+    /**
+     * @return array{token: string, user: array{id: int, phone: ?string, account_status: string}}
+     */
+    private function verifyDemoAccount(string $phone): array
+    {
+        return DB::transaction(function () use ($phone) {
+            $user = User::query()
+                ->where('phone', $phone)
+                ->where('is_demo', true)
+                ->lockForUpdate()
+                ->first();
+
+            if ($user === null || ! in_array($phone, self::DEMO_PHONES, true)) {
+                throw new ApiException('otp_invalid', 'That code is incorrect.', 422);
+            }
+
+            if (in_array($user->account_status, ['suspended', 'closed'], true)) {
+                throw new ApiException(
+                    'account_'.$user->account_status,
+                    'This account cannot sign in.',
+                    403,
+                );
+            }
+
+            $user->tokens()->where('name', self::TOKEN_NAME)->delete();
+            $newToken = $user->createToken(self::TOKEN_NAME)->plainTextToken;
+
+            $this->auditLogger->write(
+                actorUserId: $user->id,
+                action: 'otp.verify_demo_bypass',
+                targetType: User::class,
+                targetId: $user->id,
+                reason: 'store_reviewer_demo',
+                metadata: [
+                    'phone' => $phone,
+                    'demo' => true,
+                ],
+            );
+
+            return [
+                'token' => $newToken,
+                'user' => [
+                    'id' => $user->id,
+                    'phone' => $user->phone,
+                    'account_status' => $user->account_status,
+                ],
+            ];
         });
     }
 

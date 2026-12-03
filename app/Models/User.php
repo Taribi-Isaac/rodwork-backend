@@ -38,6 +38,7 @@ class User extends Authenticatable
             'recovery_email_verified_at' => 'datetime',
             'closure_requested_at' => 'datetime',
             'password' => 'hashed',
+            'is_demo' => 'boolean',
         ];
     }
 

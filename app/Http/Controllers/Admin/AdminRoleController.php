@@ -26,6 +26,7 @@ class AdminRoleController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:255'],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', 'max:120'],
         ]);
@@ -39,6 +40,7 @@ class AdminRoleController extends Controller
     {
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:120'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:255'],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', 'max:120'],
         ]);

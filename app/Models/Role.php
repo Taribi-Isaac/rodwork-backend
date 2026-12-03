@@ -9,6 +9,7 @@ class Role extends Model
 {
     protected $fillable = [
         'name',
+        'description',
         'is_super_administrator',
     ];
 

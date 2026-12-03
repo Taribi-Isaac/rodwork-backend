@@ -219,18 +219,39 @@ class StaffService
             ->select('role_permission.role_id', 'permissions.name')
             ->get()
             ->groupBy('role_id');
+        $staffCounts = DB::table('user_role')
+            ->select('role_id', DB::raw('COUNT(*) as staff_count'))
+            ->groupBy('role_id')
+            ->pluck('staff_count', 'role_id');
 
-        return $roles->map(function ($role) use ($permissionsByRole) {
+        return $roles->map(function ($role) use ($permissionsByRole, $staffCounts) {
             /** @var Collection<int, object> $perms */
             $perms = $permissionsByRole->get($role->id, collect());
+            $isProtected = (bool) $role->is_super_administrator;
 
             return [
                 'id' => (int) $role->id,
                 'name' => (string) $role->name,
-                'is_super_administrator' => (bool) $role->is_super_administrator,
+                'description' => isset($role->description) ? (string) $role->description : null,
+                'staff_count' => (int) ($staffCounts[$role->id] ?? 0),
+                'is_super_administrator' => $isProtected,
+                'protected' => $isProtected,
                 'permissions' => $perms->pluck('name')->map(fn ($n) => (string) $n)->values()->all(),
             ];
         })->values()->all();
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function listPermissionNames(): array
+    {
+        return DB::table('permissions')
+            ->orderBy('name')
+            ->pluck('name')
+            ->map(fn ($n) => (string) $n)
+            ->values()
+            ->all();
     }
 
     /**

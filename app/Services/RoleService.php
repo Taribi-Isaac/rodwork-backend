@@ -16,7 +16,7 @@ class RoleService
     ) {}
 
     /**
-     * @param  array{name: string, permissions?: list<string>}  $data
+     * @param  array{name: string, description?: string|null, permissions?: list<string>}  $data
      * @return array<string, mixed>
      */
     public function create(User $actor, array $data): array
@@ -41,12 +41,17 @@ class RoleService
             );
         }
 
+        $description = array_key_exists('description', $data)
+            ? $this->normalizeDescription($data['description'])
+            : null;
+
         $permissionNames = array_values(array_unique($data['permissions'] ?? []));
         $permissionIds = $this->resolvePermissionIds($permissionNames);
 
-        $role = DB::transaction(function () use ($name, $permissionIds) {
+        $role = DB::transaction(function () use ($name, $description, $permissionIds) {
             $role = Role::query()->create([
                 'name' => $name,
+                'description' => $description,
                 'is_super_administrator' => false,
             ]);
 
@@ -67,6 +72,7 @@ class RoleService
             reason: 'create',
             metadata: [
                 'name' => $role->name,
+                'description' => $role->description,
                 'permissions' => $serialized['permissions'],
             ],
         );
@@ -75,7 +81,7 @@ class RoleService
     }
 
     /**
-     * @param  array{name?: string, permissions?: list<string>}  $data
+     * @param  array{name?: string, description?: string|null, permissions?: list<string>}  $data
      * @return array<string, mixed>
      */
     public function update(User $actor, Role $role, array $data): array
@@ -117,6 +123,10 @@ class RoleService
                 throw new ApiException('role_name_taken', 'A role with that name already exists.', 422);
             }
             $role->name = $name;
+        }
+
+        if (array_key_exists('description', $data)) {
+            $role->description = $this->normalizeDescription($data['description']);
         }
 
         $permissionIds = null;
@@ -262,10 +272,15 @@ class RoleService
     {
         $role->loadMissing('permissions');
 
+        $staffCount = (int) DB::table('user_role')->where('role_id', $role->id)->count();
+
         return [
             'id' => $role->id,
             'name' => $role->name,
+            'description' => $role->description,
+            'staff_count' => $staffCount,
             'is_super_administrator' => (bool) $role->is_super_administrator,
+            'protected' => $role->isSystemProtected(),
             'permissions' => $role->permissions
                 ->pluck('name')
                 ->map(fn ($n) => (string) $n)
@@ -273,6 +288,16 @@ class RoleService
                 ->values()
                 ->all(),
         ];
+    }
+
+    private function normalizeDescription(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        $trimmed = trim((string) $value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 
     private function assertCanManage(User $actor): void
