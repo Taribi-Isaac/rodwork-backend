@@ -22,5 +22,9 @@ php artisan optimize
 
 php artisan queue:restart || true
 
-# Limited sudo — see DEPLOY_USER_SETUP.md (php8.4-fpm only)
+# Restart the systemd queue worker so it loads new code
+# Requires sudoers: NOPASSWD systemctl restart rodwork-queue (DEPLOY_USER_SETUP.md)
+sudo systemctl restart rodwork-queue || true
+
+# Limited sudo — see DEPLOY_USER_SETUP.md (php8.4-fpm + rodwork-queue)
 sudo systemctl reload php8.4-fpm
