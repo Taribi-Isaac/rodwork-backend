@@ -17,6 +17,8 @@ use App\Services\MailRecoveryEmailSender;
 use App\Services\PermissionService;
 use App\Services\RecordingRecoveryEmailSender;
 use App\Services\RecordingSmsSender;
+use App\Services\Sms\FallbackSmsSender;
+use App\Services\Sms\RobaseSmsSender;
 use App\Services\TermiiSmsSender;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -36,12 +38,18 @@ class AppServiceProvider extends ServiceProvider
                 return new RecordingSmsSender;
             }
 
-            $driver = strtolower((string) config('services.sms.driver', env('SMS_DRIVER', 'log')));
+            $driver = strtolower((string) config('services.sms.driver', 'log'));
+            $primary = $this->makeSmsDriver($driver);
 
-            return match ($driver) {
-                'termii' => new TermiiSmsSender,
-                default => new LoggingSmsSender,
-            };
+            $fallbackDriver = strtolower(trim((string) config('services.sms.fallback_driver', '')));
+            if ($fallbackDriver === '' || $fallbackDriver === $driver) {
+                return $primary;
+            }
+
+            return new FallbackSmsSender(
+                primary: $primary,
+                fallback: $this->makeSmsDriver($fallbackDriver),
+            );
         });
 
         $this->app->singleton(RecoveryEmailSender::class, function () {
@@ -153,5 +161,14 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(30)->by('admin-login-ip:'.$request->ip()),
             ];
         });
+    }
+
+    private function makeSmsDriver(string $driver): SmsSender
+    {
+        return match ($driver) {
+            'robase' => new RobaseSmsSender,
+            'termii' => new TermiiSmsSender,
+            default => new LoggingSmsSender,
+        };
     }
 }

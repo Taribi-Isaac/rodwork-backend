@@ -24,6 +24,13 @@ return [
 
     'sms' => [
         'driver' => env('SMS_DRIVER', 'log'),
+        'fallback_driver' => env('FALLBACK_SMS_DRIVER'),
+    ],
+
+    'robase' => [
+        'api_key' => env('ROBASE_API_KEY'),
+        'base_url' => rtrim((string) env('ROBASE_BASE_URL', 'https://api.robase.dev'), '/'),
+        'otp_ttl_seconds' => (int) env('ROBASE_OTP_TTL_SECONDS', 600),
     ],
 
     'ses' => [

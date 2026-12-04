@@ -60,7 +60,11 @@ class OtpService
                 );
             }
 
-            $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $isDemo = $this->isEligibleDemoBypass($phone);
+            // Demo accounts always verify with DEMO_OTP_CODE; never SMS/email them.
+            $code = $isDemo
+                ? self::DEMO_OTP_CODE
+                : str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
             $challenge = OtpChallenge::query()->create([
                 'user_id' => User::query()->where('phone', $phone)->value('id'),
@@ -73,15 +77,21 @@ class OtpService
                 'created_at' => now(),
             ]);
 
-            $this->deliverCode($phone, $code, $challenge->user_id);
+            if (! $isDemo) {
+                $this->deliverCode($phone, $code, $challenge->user_id);
+            }
 
             $this->auditLogger->write(
                 actorUserId: $challenge->user_id,
                 action: 'otp.challenge_created',
                 targetType: OtpChallenge::class,
                 targetId: $challenge->id,
-                reason: 'phone_auth_request',
-                metadata: ['phone' => $phone],
+                reason: $isDemo ? 'phone_auth_request_demo_skip_delivery' : 'phone_auth_request',
+                metadata: [
+                    'phone' => $phone,
+                    'demo' => $isDemo,
+                    'delivery_skipped' => $isDemo,
+                ],
             );
 
             return [
